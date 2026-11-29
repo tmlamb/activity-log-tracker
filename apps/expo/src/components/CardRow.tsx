@@ -74,8 +74,10 @@ export function DetailCardRow({
               {value}
             </Text>
           </View>
+          {/* Centered like a native list row's accessory (and the chevron of
+              NavigationCardRow), however many lines the value wraps to. */}
           {trailingAccessory != null ? (
-            <View className="shrink-0 py-4">{trailingAccessory}</View>
+            <View className="shrink-0 self-center">{trailingAccessory}</View>
           ) : null}
         </View>
       </Card>

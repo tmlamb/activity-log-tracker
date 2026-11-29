@@ -36,7 +36,9 @@ vi.mock("expo-router/react-navigation", () => ({
   useIsFocused: () => env.focused,
 }));
 vi.mock("expo-router", () => ({
-  Link: ({ children }: PropsWithChildren) => <>{children}</>,
+  Link: ({ children, href }: PropsWithChildren<{ href: string }>) => (
+    <div data-href={href}>{children}</div>
+  ),
   Redirect: () => <p>redirected</p>,
   useLocalSearchParams: () => env.params,
   useRouter: () => ({ back: env.back }),
@@ -118,7 +120,12 @@ vi.mock("./MultilineTextInputThemed", () => ({
   ),
 }));
 vi.mock("./PressableThemed", () => ({
-  default: ({ children }: PropsWithChildren) => <div>{children}</div>,
+  default: ({
+    children,
+    accessibilityLabel,
+  }: PropsWithChildren<{ accessibilityLabel?: string }>) => (
+    <div data-pressable={accessibilityLabel}>{children}</div>
+  ),
 }));
 vi.mock("./SegmentedInputThemed", () => ({ default: () => null }));
 vi.mock("./TextInputThemed", () => ({ default: () => null }));
@@ -190,6 +197,25 @@ async function render(
         await Promise.resolve();
       });
     },
+    /** Where the Edit button with this label leads. */
+    editLink: (label: string) => {
+      const button = root.findByProps({ "data-pressable": label });
+      expect(
+        button
+          .findAllByType("span")
+          .some((node) => node.children.includes("Edit")),
+      ).toBe(true);
+      let node = button.parent;
+      while (node && typeof node.props["data-href"] !== "string")
+        node = node.parent;
+      return node?.props["data-href"] as string | undefined;
+    },
+    helperTexts: () =>
+      root
+        .findAllByType("p")
+        .map((node) =>
+          node.children.filter((child) => typeof child === "string").join(""),
+        ),
     value: (label: string) =>
       root.findByProps({ "data-label": label }).props.value as string,
     field: (label: string) =>
@@ -272,7 +298,7 @@ describe("exercise form", () => {
       setBarbells(barbell("b45", 45));
       replaceMuscles(["Triceps"]);
     });
-    // The heaviest remaining barbell is selected instead.
+    // The first remaining barbell is selected instead.
     expect(view.rows()).toEqual([
       ["45lbs", true],
       ["Triceps", true],
@@ -283,6 +309,40 @@ describe("exercise form", () => {
       barbellId: "b45",
       primaryMuscles: ["Triceps"],
     });
+    view.unmount();
+  });
+
+  it("selects the first barbell when a barbell exercise has none, and saves it", async () => {
+    write((db) =>
+      db.runSync("UPDATE exercises SET barbell_id = NULL WHERE id = 'e'"),
+    );
+    const view = await render("e");
+    expect(view.rows().slice(0, 2)).toEqual([
+      ["45lbs", true],
+      ["35lbs", false],
+    ]);
+    expect(view.field("Save").disabled).toBe(false);
+    await view.click("Save");
+    expect(env.alert).not.toHaveBeenCalled();
+    expect(env.back).toHaveBeenCalledOnce();
+    expect(saved()).toMatchObject({ loadKind: "BARBELL", barbellId: "b45" });
+    view.unmount();
+  });
+
+  it("selects a barbell added while the form is open when there was none", async () => {
+    setBarbells();
+    write((db) =>
+      db.runSync("UPDATE exercises SET barbell_id = NULL WHERE id = 'e'"),
+    );
+    const view = await render("e");
+    await view.visit(() => setBarbells(barbell("b55", 55), barbell("b20", 20)));
+    expect(view.rows().slice(0, 2)).toEqual([
+      ["55lbs", true],
+      ["20lbs", false],
+    ]);
+    await view.click("Save");
+    expect(env.alert).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ barbellId: "b55" });
     view.unmount();
   });
 
@@ -339,6 +399,25 @@ describe("exercise form", () => {
       ["Chest", false],
       ["Triceps", false],
     ]);
+    view.unmount();
+  });
+
+  it("puts an Edit button on the barbell and muscle headings that opens their settings", async () => {
+    const view = await render("e");
+    expect(view.editLink("Edit equipment")).toBe("/(public)/(app)/equipment");
+    expect(view.editLink("Edit muscle groups")).toBe(
+      "/(public)/(app)/exercise/muscles",
+    );
+    view.unmount();
+  });
+
+  it("keeps the barbell Edit button when there are no barbells yet", async () => {
+    setBarbells();
+    const view = await render("e");
+    expect(view.editLink("Edit equipment")).toBe("/(public)/(app)/equipment");
+    expect(view.helperTexts()).toContain(
+      "No barbells in your equipment yet. Use Edit to add one.",
+    );
     view.unmount();
   });
 });

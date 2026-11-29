@@ -1,3 +1,4 @@
+import type { Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import Animated, {
@@ -6,7 +7,6 @@ import Animated, {
   LinearTransition,
 } from "react-native-reanimated";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import type { Equipment, Exercise } from "@activity-log/ui/utils";
@@ -258,23 +258,27 @@ function ExerciseEditor({
   // Only a blank new exercise opens with the keyboard up.
   const [focusNameOnOpen] = useState(() => !exercise && !presetName);
 
-  const heaviestBarbellId = heaviestBarbell?.barbellId;
+  // A barbell exercise always has a valid barbell, so Save never fails on it:
+  // when nothing is selected, or the selected barbell was removed, use the
+  // first barbell, or none (no bar weight) when there are no barbells.
+  const firstBarbellId = equipment.barbells[0]?.barbellId;
   useEffect(() => {
     if (
-      selectedLoadKind === "BARBELL" &&
-      selectedBarbellId !== heaviestBarbellId &&
-      (!exercise || selectedBarbellId !== undefined) &&
-      !equipment.barbells.some(
+      selectedLoadKind !== "BARBELL" ||
+      selectedBarbellId === firstBarbellId ||
+      equipment.barbells.some(
         (barbell) => barbell.barbellId === selectedBarbellId,
       )
-    ) {
-      // Without any barbells left, this clears the removed one.
-      setValue("barbellId", heaviestBarbellId, { shouldDirty: true });
-    }
+    )
+      return;
+    // Replacing a removed barbell changes the exercise; filling in a missing
+    // one is only a default, so opening and closing the form asks nothing.
+    setValue("barbellId", firstBarbellId, {
+      shouldDirty: selectedBarbellId !== undefined,
+    });
   }, [
-    exercise,
     equipment.barbells,
-    heaviestBarbellId,
+    firstBarbellId,
     selectedBarbellId,
     selectedLoadKind,
     setValue,
@@ -501,63 +505,34 @@ function ExerciseEditor({
             exiting={FadeOutUp}
             layout={LinearTransition}
           >
+            <EditableSectionHeading
+              title="Barbell Weight"
+              href="/(public)/(app)/equipment"
+              editAccessibilityLabel="Edit equipment"
+            />
             {equipment.barbells.length > 0 ? (
-              <>
-                <View className="mb-2 ml-5 flex-row items-center">
-                  <SectionHeading placement="inline">
-                    Barbell Weight
-                  </SectionHeading>
-                  <Link href="/(public)/(app)/equipment" asChild>
-                    <PressableThemed
-                      className="-my-3 h-11 w-11 items-center justify-center"
-                      accessibilityLabel="Manage equipment"
-                    >
-                      <Text
-                        maxFontSizeMultiplier={2.5}
-                        className="text-primary"
-                      >
-                        <MaterialCommunityIcons
-                          name="information-variant-circle-outline"
-                          size={22}
-                        />
-                      </Text>
-                    </PressableThemed>
-                  </Link>
-                </View>
-                <Controller
-                  name="barbellId"
-                  control={control}
-                  rules={{ required: "Required" }}
-                  render={({ field: { onChange, value } }) => (
-                    <>
-                      {equipment.barbells.map((barbell, index) => (
-                        <SelectableCardRow
-                          key={barbell.barbellId}
-                          title={`${barbell.value}${barbell.unit}`}
-                          selected={barbell.barbellId === value}
-                          onPress={() => onChange(barbell.barbellId)}
-                          accessibilityLabel={`Use ${barbell.value} pound barbell for this exercise`}
-                          cardVariants={["square"]}
-                          stack={{ index, size: equipment.barbells.length }}
-                        />
-                      ))}
-                    </>
-                  )}
-                />
-              </>
+              <Controller
+                name="barbellId"
+                control={control}
+                render={({ field: { onChange, value } }) => (
+                  <>
+                    {equipment.barbells.map((barbell, index) => (
+                      <SelectableCardRow
+                        key={barbell.barbellId}
+                        title={`${barbell.value}${barbell.unit}`}
+                        selected={barbell.barbellId === value}
+                        onPress={() => onChange(barbell.barbellId)}
+                        accessibilityLabel={`Use ${barbell.value} pound barbell for this exercise`}
+                        cardVariants={["square"]}
+                        stack={{ index, size: equipment.barbells.length }}
+                      />
+                    ))}
+                  </>
+                )}
+              />
             ) : (
               <HelperText placement="formInset">
-                To select a barbell weight for this exercise,{" "}
-                <Link href="/(public)/(app)/equipment" asChild>
-                  <Text
-                    className="text-primary"
-                    accessibilityLabel="Add a barbell in equipment settings"
-                    accessibilityRole="link"
-                  >
-                    add a barbell
-                  </Text>
-                </Link>{" "}
-                in the equipment settings.
+                No barbells in your equipment yet. Use Edit to add one.
               </HelperText>
             )}
           </Animated.View>
@@ -571,24 +546,11 @@ function ExerciseEditor({
           className="gap-10"
         >
           <View>
-            <View className="mb-2 ml-5 flex-row items-center">
-              <SectionHeading placement="inline">
-                Primary Muscles
-              </SectionHeading>
-              <Link href="/(public)/(app)/exercise/muscles" asChild>
-                <PressableThemed
-                  className="-my-3 h-11 w-11 items-center justify-center"
-                  accessibilityLabel="Manage muscle groups"
-                >
-                  <Text maxFontSizeMultiplier={2.5} className="text-primary">
-                    <MaterialCommunityIcons
-                      name="information-variant-circle-outline"
-                      size={22}
-                    />
-                  </Text>
-                </PressableThemed>
-              </Link>
-            </View>
+            <EditableSectionHeading
+              title="Primary Muscles"
+              href="/(public)/(app)/exercise/muscles"
+              editAccessibilityLabel="Edit muscle groups"
+            />
             <Controller
               name="primaryMuscles"
               control={control}
@@ -680,5 +642,38 @@ function ExerciseEditor({
         </Animated.View>
       </KeyboardAwareScrollView>
     </>
+  );
+}
+
+/**
+ * A form section's heading with a right-aligned Edit button that opens the
+ * screen managing the section's options, like the Edit button on a section
+ * header in Apple's Health app.
+ */
+function EditableSectionHeading({
+  title,
+  href,
+  editAccessibilityLabel,
+}: {
+  title: string;
+  href: Href;
+  editAccessibilityLabel: string;
+}) {
+  return (
+    <View className="mb-2 ml-5 flex-row items-center justify-between">
+      <SectionHeading placement="inline">{title}</SectionHeading>
+      <Link href={href} asChild>
+        {/* At least 44pt square, though the word is smaller. */}
+        <PressableThemed
+          className="-my-3 h-11 min-w-11 items-center justify-center px-5"
+          accessibilityRole="button"
+          accessibilityLabel={editAccessibilityLabel}
+        >
+          <Text maxFontSizeMultiplier={2.5} className="text-primary text-xl">
+            Edit
+          </Text>
+        </PressableThemed>
+      </Link>
+    </View>
   );
 }

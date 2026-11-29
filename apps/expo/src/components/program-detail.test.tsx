@@ -17,7 +17,17 @@ vi.mock("expo-router", () => ({
   Redirect: () => <div>Redirect</div>,
   Stack: {
     Screen: () => null,
-    Toolbar: Object.assign(() => null, { Button: () => null }),
+    Toolbar: Object.assign(
+      ({ children }: PropsWithChildren) => <nav>{children}</nav>,
+      {
+        Button: ({
+          children,
+          accessibilityLabel,
+        }: PropsWithChildren<{ accessibilityLabel?: string }>) => (
+          <button aria-label={accessibilityLabel}>{children}</button>
+        ),
+      },
+    ),
   },
   useLocalSearchParams: () => ({ programId: "p" }),
   useRouter: () => ({ push: vi.fn() }),
@@ -105,5 +115,16 @@ describe("program timeline", () => {
     expect(output).toContain("Current session");
     expect(weekQuery).toHaveBeenCalledTimes(1);
     expect(weekQuery).toHaveBeenCalledWith("p", 2);
+  });
+
+  it("puts Edit at the trailing edge of the navigation bar, after insights", () => {
+    weekQuery.mockReturnValue({ week: 2, items: [] });
+    const output = renderToStaticMarkup(<ProgramDetailScreen />);
+    const insights = output.indexOf('aria-label="View insights for Program"');
+    const edit = output.indexOf(
+      '<button aria-label="Edit workout program Program">Edit</button>',
+    );
+    expect(insights).toBeGreaterThanOrEqual(0);
+    expect(edit).toBeGreaterThan(insights);
   });
 });
