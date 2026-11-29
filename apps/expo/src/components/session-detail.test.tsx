@@ -232,6 +232,32 @@ describe("session detail navigation", () => {
     }
   });
 
+  it("shows a deload session as one even when its lineage can't set deload", async () => {
+    const seed = env.seed;
+    const render = async (deload: boolean) => {
+      env.seed = { ...seed, session: { ...seed.session, deload } };
+      let renderer: ReturnType<typeof create> | undefined;
+      await act(async () => {
+        renderer = create(<SessionDetailScreen />);
+        await Promise.resolve();
+      });
+      const output = JSON.stringify(renderer?.toJSON());
+      await act(async () => {
+        renderer?.unmount();
+        await Promise.resolve();
+      });
+      return output;
+    };
+    try {
+      env.focused = true;
+      // The screen has no title, so the switch is what marks it as deload.
+      expect(await render(true)).toContain("Deload");
+      expect(await render(false)).not.toContain("Deload");
+    } finally {
+      env.seed = seed;
+    }
+  });
+
   it("still shows the inactivity warning at the existing threshold", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000_000);

@@ -351,7 +351,13 @@ function SetEditor({
   const isMain = context.set.kind === "Main";
   const isDrop = context.set.kind === "Drop";
   const showTarget = !isDrop && (isMain || context.firstMainSet !== null);
-  const targetSummarySize = isMain ? 4 : isDrop ? 2 : showTarget ? 3 : 1;
+  // The exercise stands alone; the targets follow as their own group.
+  const targetCount = isMain ? 3 : isDrop ? 1 : showTarget ? 2 : 0;
+  const targetStack = (index: number) =>
+    targetCount > 1 ? { index, size: targetCount } : undefined;
+  const missingOneRepMax =
+    context.activity.loadType === "PERCENT" &&
+    (!context.exercise?.oneRepMax || context.exercise.oneRepMax.value <= 0);
   const dropLoad = `${Number(((context.activity.dropPercent ?? DEFAULT_DROP_PERCENT) * 100).toFixed(2))}% Drop${context.targetWeight?.value && context.set.status !== "Done" ? ` / ${context.targetWeight.value}${context.targetWeight.unit}` : ""}`;
   const displayedTarget = isMain
     ? context.targetWeight
@@ -426,57 +432,51 @@ function SetEditor({
         mode="layout"
       >
         <AnimatedViewStyled className="gap-10" layout={LinearTransition}>
-          <View>
-            <ExerciseRow
-              exercise={context.exercise}
-              stack={
-                targetSummarySize > 1
-                  ? { index: 0, size: targetSummarySize }
-                  : undefined
-              }
-              onPress={() => navigate("exercise")}
-            />
-            {showTarget && (
-              <DetailCardRow
-                label={isMain ? "Target Load" : "Target Load (Main)"}
-                value={targetLoad}
-                stack={{ index: 1, size: targetSummarySize }}
-              />
-            )}
-            {showTarget && (
-              <DetailCardRow
-                label={isMain ? "Target Reps" : "Target Reps (Main)"}
-                value={
-                  context.activity.reps === null
-                    ? "Unavailable"
-                    : String(context.activity.reps)
-                }
-                stack={{ index: 2, size: targetSummarySize }}
-              />
-            )}
-            {isDrop && (
-              <DetailCardRow
-                label="Target Load"
-                value={dropLoad}
-                stack={{ index: 1, size: targetSummarySize }}
-              />
-            )}
-            {isMain && (
-              <DetailCardRow
-                label="Target Rest"
-                value={
-                  context.activity.restMinutes === null
-                    ? "Unavailable"
-                    : context.activity.restMinutes > 0
-                      ? `${context.activity.restMinutes} minutes`
-                      : "No rest"
-                }
-                stack={{ index: 3, size: 4 }}
-              />
-            )}
-            {context.activity.loadType === "PERCENT" &&
-              (!context.exercise?.oneRepMax ||
-                context.exercise.oneRepMax.value <= 0) && (
+          <ExerciseRow
+            exercise={context.exercise}
+            onPress={() => navigate("exercise")}
+          />
+          {(targetCount > 0 || missingOneRepMax) && (
+            <View>
+              {showTarget && (
+                <DetailCardRow
+                  label={isMain ? "Target Load" : "Target Load (Main)"}
+                  value={targetLoad}
+                  stack={targetStack(0)}
+                />
+              )}
+              {showTarget && (
+                <DetailCardRow
+                  label={isMain ? "Target Reps" : "Target Reps (Main)"}
+                  value={
+                    context.activity.reps === null
+                      ? "Unavailable"
+                      : String(context.activity.reps)
+                  }
+                  stack={targetStack(1)}
+                />
+              )}
+              {isDrop && (
+                <DetailCardRow
+                  label="Target Load"
+                  value={dropLoad}
+                  stack={targetStack(0)}
+                />
+              )}
+              {isMain && (
+                <DetailCardRow
+                  label="Target Rest"
+                  value={
+                    context.activity.restMinutes === null
+                      ? "Unavailable"
+                      : context.activity.restMinutes > 0
+                        ? `${context.activity.restMinutes} minutes`
+                        : "No rest"
+                  }
+                  stack={targetStack(2)}
+                />
+              )}
+              {missingOneRepMax && (
                 <Text
                   maxFontSizeMultiplier={2.5}
                   className="text-destructive px-3 pt-1.5 text-xl"
@@ -485,7 +485,8 @@ function SetEditor({
                   load type.
                 </Text>
               )}
-          </View>
+            </View>
+          )}
           {context.set.status !== "Planned" && (
             <Animated.View
               entering={FadeInUp.duration(250)}
@@ -740,11 +741,9 @@ function SetEditor({
  */
 function ExerciseRow({
   exercise,
-  stack,
   onPress,
 }: {
   exercise: SetExecutionContext["exercise"];
-  stack: { index: number; size: number } | undefined;
   onPress: () => void;
 }) {
   if (!exercise)
@@ -753,7 +752,6 @@ function ExerciseRow({
         label="Exercise"
         value="Unavailable exercise"
         cardVariants={["multiline"]}
-        stack={stack}
       />
     );
   return (
@@ -771,7 +769,6 @@ function ExerciseRow({
             <AntDesign name="right" size={15} />
           </Text>
         }
-        stack={stack}
       />
     </PressableThemed>
   );
