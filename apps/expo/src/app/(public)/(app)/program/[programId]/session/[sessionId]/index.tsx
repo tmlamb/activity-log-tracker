@@ -138,16 +138,17 @@ const SessionContent = memo(function SessionContent({
     (session.status === "Ready" &&
       session.activities.length > 0 &&
       !setsPending);
-  // Without a "Deload Session" title, the switch is where a deload session
-  // shows as one, so it always appears for those.
   const showDeload =
-    session.deload || (policy.canSetDeload && candidate?.candidate === true);
-  // The session's name stands alone; its details follow as their own group.
-  const detailsSize = (session.startMs !== null ? 2 : 0) + Number(showDeload);
-  const detailStack = (index: number) =>
-    detailsSize > 1 ? { index, size: detailsSize } : undefined;
+    policy.canSetDeload && (session.deload || candidate?.candidate === true);
+  const summarySize =
+    1 + (session.startMs !== null ? 2 : 0) + Number(showDeload);
   return (
     <>
+      <Stack.Screen
+        options={{
+          title: session.deload ? "Deload Session" : "Workout Session",
+        }}
+      />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           {...headerButton()}
@@ -174,67 +175,69 @@ const SessionContent = memo(function SessionContent({
                 label="Session"
                 value={session.name}
                 cardVariants={["multiline"]}
+                stack={
+                  summarySize > 1 ? { index: 0, size: summarySize } : undefined
+                }
               />
-              {detailsSize > 0 && (
-                <View className="mt-10">
-                  {session.startMs !== null && (
-                    <>
-                      <DetailCardRow
-                        label="Start Time"
-                        value={format(
-                          new Date(session.startMs),
-                          "MMM do,  hh:mm aa",
-                        )}
-                        valueMaxFontSizeMultiplier={1.25}
-                        stack={detailStack(0)}
-                      />
-                      <ElapsedTime
-                        start={new Date(session.startMs)}
-                        end={
-                          session.endMs === null
-                            ? undefined
-                            : new Date(session.endMs)
-                        }
-                        status={session.status}
-                        stack={detailStack(1)}
-                        showHours
-                      />
-                    </>
-                  )}
-                  {showDeload && (
-                    <PressableThemed
-                      accessibilityRole="switch"
-                      accessibilityLabel="Deload session"
-                      accessibilityHint="Marks this workout as a deload session"
-                      accessibilityState={{ checked: session.deload }}
-                      onPress={() => changeDeload(!session.deload)}
+              {session.startMs !== null && (
+                <>
+                  <DetailCardRow
+                    label="Start Time"
+                    value={format(
+                      new Date(session.startMs),
+                      "MMM do,  hh:mm aa",
+                    )}
+                    valueMaxFontSizeMultiplier={1.25}
+                    stack={{ index: 1, size: summarySize }}
+                  />
+                  <ElapsedTime
+                    start={new Date(session.startMs)}
+                    end={
+                      session.endMs === null
+                        ? undefined
+                        : new Date(session.endMs)
+                    }
+                    status={session.status}
+                    stack={{ index: 2, size: summarySize }}
+                    showHours
+                  />
+                </>
+              )}
+              {showDeload && (
+                <PressableThemed
+                  accessibilityRole="switch"
+                  accessibilityLabel="Deload session"
+                  accessibilityHint="Marks this workout as a deload session"
+                  accessibilityState={{ checked: session.deload }}
+                  onPress={() => changeDeload(!session.deload)}
+                >
+                  <Card
+                    stack={{
+                      index: session.startMs !== null ? 3 : 1,
+                      size: summarySize,
+                    }}
+                  >
+                    <Text
+                      accessible={false}
+                      maxFontSizeMultiplier={2}
+                      className="text-muted text-xl tracking-tight"
                     >
-                      <Card
-                        stack={detailStack(session.startMs !== null ? 2 : 0)}
-                      >
-                        <Text
-                          accessible={false}
-                          maxFontSizeMultiplier={2}
-                          className="text-muted text-xl tracking-tight"
-                        >
-                          Deload
-                        </Text>
-                        <View
-                          accessible={false}
-                          accessibilityElementsHidden
-                          importantForAccessibility="no-hide-descendants"
-                          pointerEvents="none"
-                        >
-                          <SwitchThemed
-                            value={session.deload}
-                            onValueChange={changeDeload}
-                            testID="session-deload-toggle"
-                          />
-                        </View>
-                      </Card>
-                    </PressableThemed>
-                  )}
-                </View>
+                      Deload
+                    </Text>
+                    <View
+                      accessible={false}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                      pointerEvents="none"
+                    >
+                      <SwitchThemed
+                        value={session.deload}
+                        onValueChange={changeDeload}
+                        testID="session-deload-toggle"
+                      />
+                    </View>
+                  </Card>
+                </PressableThemed>
               )}
               {candidate?.partial && (
                 <HelperText>

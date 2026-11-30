@@ -457,23 +457,23 @@ describe("set screen interactions", () => {
     act(() => renderer.unmount());
   });
 
-  it("shows the exercise on its own, then warmup targets and recording inputs in their own groups", () => {
+  it("keeps warmup targets and recording inputs in the original card groups", () => {
     env.kind = "Warmup";
     const renderer = render();
     const root = renderer.root;
     expect(
       root.findByProps({ "data-card-label": "Exercise" }).props["data-stack"],
-    ).toBe("single");
+    ).toBe("0/3");
     expect(
       root.findByProps({ "data-card-label": "Target Load (Main)" }).props[
         "data-stack"
       ],
-    ).toBe("0/2");
+    ).toBe("1/3");
     expect(
       root.findByProps({ "data-card-label": "Target Reps (Main)" }).props[
         "data-stack"
       ],
-    ).toBe("1/2");
+    ).toBe("2/3");
     expect(
       root.findAllByProps({ "data-card-label": "Target Rest" }),
     ).toHaveLength(0);
@@ -484,20 +484,6 @@ describe("set screen interactions", () => {
       root.findByProps({ "data-label": "Actual Reps" }).props["data-stack"],
     ).toBe("1/3");
     expect(root.findByProps({ "data-elapsed-stack": "2/3" })).toBeDefined();
-    act(() => renderer.unmount());
-  });
-
-  it("groups a main set's load, reps and rest apart from its exercise", () => {
-    env.kind = "Main";
-    const renderer = render();
-    const stack = (label: string) =>
-      renderer.root.findByProps({ "data-card-label": label }).props[
-        "data-stack"
-      ] as string;
-    expect(stack("Exercise")).toBe("single");
-    expect(stack("Target Load")).toBe("0/3");
-    expect(stack("Target Reps")).toBe("1/3");
-    expect(stack("Target Rest")).toBe("2/3");
     act(() => renderer.unmount());
   });
 

@@ -43,9 +43,9 @@ export default function AppLayout() {
       <Stack.Screen
         dangerouslySingular={singular}
         name="program/[programId]/index"
-        // Untitled: names are often too long for the bar, so the screen
-        // shows the program's name in a card at the top instead.
-        options={{ title: "" }}
+        options={{
+          title: "Workout Program",
+        }}
       />
       <Stack.Screen
         dangerouslySingular={singular}
@@ -55,8 +55,7 @@ export default function AppLayout() {
       <Stack.Screen
         dangerouslySingular={singular}
         name="program/[programId]/session/[sessionId]/index"
-        // Untitled, like the program screen: the name is in a card instead.
-        options={{ title: "" }}
+        options={{ title: "Workout Session" }}
       />
       <Stack.Screen
         dangerouslySingular={singular}
