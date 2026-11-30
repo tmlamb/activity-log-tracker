@@ -81,12 +81,14 @@ vi.mock("expo-router", () => ({
       {
         Button: ({
           children,
+          disabled,
           onPress,
         }: {
           children?: ReactNode;
+          disabled?: boolean;
           onPress?: () => void;
         }) => (
-          <button data-label={children} onClick={onPress}>
+          <button data-label={children} disabled={disabled} onClick={onPress}>
             {children}
           </button>
         ),
@@ -198,6 +200,12 @@ async function render() {
           node.props["data-row"] as string,
           node.props["data-selected"] as boolean,
         ]),
+    doneDisabled: () =>
+      (
+        root.findByProps({ "data-label": "Done" }).props as {
+          disabled?: boolean;
+        }
+      ).disabled,
     listClassName: () =>
       root.find((node) => typeof node.props["data-list"] === "string").props[
         "data-list"
@@ -396,6 +404,33 @@ describe("exercise select", () => {
       vi.advanceTimersByTime(500);
     });
     expect(scrollTarget()).toEqual("n");
+    view.unmount();
+  });
+
+  it("deselects the selected exercise when it is deleted from its form", async () => {
+    request();
+    const view = await render();
+    expect(saved(view.rows())).toContainEqual(["Bench", true]);
+    expect(view.doneDisabled()).toBe(false);
+    // The exercise's form, opened from its info button, deletes it.
+    act(() =>
+      write((db) => {
+        db.runSync("UPDATE exercises SET deleted = 1 WHERE id = 'e'");
+      }),
+    );
+    expect(saved(view.rows())).toEqual([
+      ["Dumbbell", false],
+      ["Machine", false],
+    ]);
+    // Nothing is selected, so Done can't report a missing exercise.
+    expect(view.doneDisabled()).toBe(true);
+    view.click({ "data-label": "Done" });
+    expect(env.alert).not.toHaveBeenCalled();
+    expect(env.back).not.toHaveBeenCalled();
+    // An exercise added afterwards is selected, as when nothing was.
+    addExercise("n", "Curl");
+    expect(view.rows()).toContainEqual(["Curl", true]);
+    expect(view.doneDisabled()).toBe(false);
     view.unmount();
   });
 });

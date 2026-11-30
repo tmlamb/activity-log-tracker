@@ -127,7 +127,7 @@ function ExercisePicker({
   const router = useRouter();
   const headerButton = useHeaderButtonProps();
   const primaryColor = useNativeVariable("--primary") as string;
-  const [selected, setSelected] = useState<{
+  const [selection, setSelection] = useState<{
     kind: Choice["kind"];
     id: string;
   } | null>(() =>
@@ -137,6 +137,32 @@ function ExercisePicker({
       ? { kind: "saved", id: currentExerciseId }
       : null,
   );
+  const names = new Set(
+    library.saved.map(({ name }) => normalizeExerciseName(name)),
+  );
+  // Each exercise is used once per activity; its alternatives are listed first.
+  const excluded = new Set(input?.excludeExerciseIds);
+  // A choice that is no longer offered is deselected: an exercise deleted from
+  // its form, or a preset saved as an exercise. Searching hides rows without
+  // deselecting them.
+  const selected =
+    selection &&
+    (selection.kind === "saved"
+      ? library.saved.some(
+          (item) =>
+            item.id === selection.id && !item.deleted && !excluded.has(item.id),
+        )
+      : selection.kind === "preset"
+        ? library.presets.some(
+            (item) =>
+              item.id === selection.id &&
+              !names.has(normalizeExerciseName(item.name)),
+          )
+        : (input?.alternatives ?? []).some(
+            (item) => item.activityId === selection.id,
+          ))
+      ? selection
+      : null;
   // The picker opens with the exercise it was given already in view.
   const [openedAtId] = useState(selected?.id);
   // The list stays hidden while it settles there, which would show as jitter.
@@ -153,7 +179,7 @@ function ExercisePicker({
     );
     setKnownIds(new Set(library.saved.map(({ id }) => id)));
     if (added) {
-      if (!selected) setSelected({ kind: "saved", id: added.id });
+      if (!selected) setSelection({ kind: "saved", id: added.id });
       setScrollTargetId(added.id);
     }
   }
@@ -175,13 +201,8 @@ function ExercisePicker({
     );
   }, [openedAtId]);
   const [filter, setFilter] = useState("");
-  const names = new Set(
-    library.saved.map(({ name }) => normalizeExerciseName(name)),
-  );
   const savedById = new Map(library.saved.map((item) => [item.id, item]));
   const search = normalizeExerciseName(filter);
-  // Each exercise is used once per activity; its alternatives are listed first.
-  const excluded = new Set(input?.excludeExerciseIds);
   const alternatives: Choice[] = (input?.alternatives ?? [])
     .map((item) => ({
       kind: "alternative" as const,
@@ -369,7 +390,7 @@ function ExercisePicker({
               title={item.name}
               cardVariants={["multiline"]}
               selected={selected?.kind === item.kind && selected.id === item.id}
-              onPress={() => setSelected({ kind: item.kind, id: item.id })}
+              onPress={() => setSelection({ kind: item.kind, id: item.id })}
               trailingAccessory={
                 <PressableThemed
                   className="-mr-3 h-11 w-11 items-center justify-center"
