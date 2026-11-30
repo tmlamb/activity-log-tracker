@@ -162,9 +162,6 @@ export default function ExerciseMusclesScreen() {
                           removeAccessibilityLabel: `Remove muscle group ${value}`,
                           removeAccessibilityHint:
                             "Removes this muscle from the list when saved.",
-                          removeConfirmationTitle: "Remove Muscle?",
-                          removeConfirmationMessage:
-                            "This will remove the muscle from every exercise when you save.",
                         }}
                       />
                     )}

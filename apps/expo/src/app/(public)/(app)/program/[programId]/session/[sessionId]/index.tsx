@@ -32,6 +32,7 @@ import {
   supersetSetOrder,
 } from "~/data/repositories/session-detail";
 import useRouter from "~/hooks/use-router";
+import { confirmAction } from "~/utils/confirm-action";
 import { sessionCompletedHaptic } from "~/utils/haptics";
 import { formatDayAndTime } from "~/utils/locale-format";
 
@@ -96,14 +97,14 @@ const SessionContent = memo(function SessionContent({
       session.status !== "Incomplete" &&
       (session.status !== "Done" || policy.isLatestCompletedInLineage)
     )
-      Alert.alert(
-        "Mark as Deload Session?",
-        "This session will be ignored when planning the next session from this template. The last completed non-deload session will be used instead.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Mark as Deload", onPress: commit },
-        ],
-      );
+      confirmAction({
+        title: "Mark as Deload Session?",
+        message:
+          "This session will be ignored when planning the next session from this template. The last completed non-deload session will be used instead.",
+        confirmText: "Mark as Deload",
+        destructive: false,
+        onConfirm: commit,
+      });
     else commit();
   };
   const finish = () => {

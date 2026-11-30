@@ -151,6 +151,8 @@ export default function SupportScreen() {
             title="Reset App Data?"
             message="This will permanently delete all workout programs, sessions, exercises, and equipment settings. Equipment will be restored to the default barbell and plate inventory."
             confirmText="Reset App Data"
+            // Wipes everything and can't be undone, so it interrupts.
+            presentation="alert"
             onConfirm={reset}
           >
             Reset App Data

@@ -531,18 +531,6 @@ describe("session editor interactions", () => {
       ).toBe(true),
     );
 
-    // A row with alternatives always confirms before it is removed.
-    await act(async () => {
-      click("Remove exercise from Session");
-      await Promise.resolve();
-    });
-    expect(env.alert).toHaveBeenCalledWith(
-      "Delete Activity?",
-      "This will remove the activity and its 2 alternatives from this session.",
-      expect.any(Array),
-    );
-    env.alert.mockClear();
-
     await act(async () => {
       click("Save");
       await Promise.resolve();
@@ -575,6 +563,43 @@ describe("session editor interactions", () => {
       { id: "alt-1", parent: "alt-2", position: 0 },
       { id: input.activity.id, parent: "alt-2", position: 1 },
     ]);
+    await act(async () => {
+      renderer?.unmount();
+      await Promise.resolve();
+    });
+  });
+
+  it("removes an exercise from the draft without asking", async () => {
+    let renderer: ReturnType<typeof create> | undefined;
+    await act(async () => {
+      renderer = create(<SessionFormScreen />);
+      await Promise.resolve();
+    });
+    if (!renderer) throw new Error("Renderer not created");
+    const removeButtons = () =>
+      renderer?.root
+        .findAllByType("button")
+        .filter(
+          (item) => item.props["data-label"] === "Remove exercise from Session",
+        ) ?? [];
+    const click = (label: string) =>
+      (
+        renderer?.root.findByProps({ "data-label": label }).props as {
+          onClick: () => void;
+        }
+      ).onClick();
+    await act(async () => {
+      click("Add Exercise");
+      await Promise.resolve();
+    });
+    expect(removeButtons()).toHaveLength(1);
+    // Nothing is saved until Save, so removing a row needs no confirmation.
+    await act(async () => {
+      (removeButtons()[0]?.props as { onClick: () => void }).onClick();
+      await Promise.resolve();
+    });
+    expect(env.alert).not.toHaveBeenCalled();
+    expect(removeButtons()).toHaveLength(0);
     await act(async () => {
       renderer?.unmount();
       await Promise.resolve();

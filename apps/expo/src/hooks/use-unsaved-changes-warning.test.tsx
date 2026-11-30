@@ -2,15 +2,13 @@ import { useEffect } from "react";
 import { act, create } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { confirmAction } from "~/utils/confirm-action";
 import useUnsavedChangesWarning from "./use-unsaved-changes-warning";
 
-interface AlertButton {
-  text: string;
-  onPress?: () => void;
-}
+type Options = Parameters<typeof confirmAction>[0];
 
 const env = vi.hoisted(() => ({
-  alert: vi.fn<(title: string, message: string, buttons: unknown[]) => void>(),
+  alert: vi.fn<(options: Options) => void>(),
   repeat: vi.fn(),
   disablePrevention: vi.fn(),
   preventRemove: null as null | boolean,
@@ -18,7 +16,7 @@ const env = vi.hoisted(() => ({
     | null
     | ((event: { data: { action: unknown }; repeat: () => void }) => void),
 }));
-vi.mock("react-native", () => ({ Alert: { alert: env.alert } }));
+vi.mock("~/utils/confirm-action", () => ({ confirmAction: env.alert }));
 vi.mock("expo-router/react-navigation", () => ({
   useNavigation: () => ({ addListener: () => () => undefined }),
   usePreventRemove: (
@@ -57,10 +55,10 @@ function block() {
   );
 }
 function alertButton(text: string) {
-  const buttons = env.alert.mock.lastCall?.[2] as AlertButton[] | undefined;
-  const button = buttons?.find((candidate) => candidate.text === text);
-  if (!button) throw new Error(`No "${text}" button`);
-  return button;
+  const options = env.alert.mock.lastCall?.[0];
+  if (text === options?.confirmText) return { onPress: options.onConfirm };
+  if (text === options?.cancelText) return { onPress: options.onCancel };
+  throw new Error(`No "${text}" button`);
 }
 
 beforeEach(() => {

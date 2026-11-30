@@ -4,7 +4,7 @@ import type {
   TextInputInstance,
 } from "react-native";
 import { useRef, useState } from "react";
-import { Alert, Pressable, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { Entypo, Feather } from "@expo/vector-icons";
 import { twMerge } from "tailwind-merge";
 
@@ -64,8 +64,6 @@ type InventoryCounterInputRowProps = InventoryCounterInputRowBaseProps &
           onRemove: () => void;
           removeAccessibilityLabel: string;
           removeAccessibilityHint?: string;
-          removeConfirmationTitle?: string;
-          removeConfirmationMessage?: string;
         };
       }
   );
@@ -96,17 +94,6 @@ export default function InventoryCounterInputRow({
   const setInputRef = (node: TextInputInstance | null) => {
     inputRef.current = node;
     assignRef(innerRef, node);
-  };
-
-  const confirmRemoval = (
-    onConfirm: () => void,
-    title = "Remove Inventory Item?",
-    message = "Are you sure you want to remove this item from your equipment inventory?",
-  ) => {
-    Alert.alert(title, message, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: onConfirm },
-    ]);
   };
 
   const handleInputTextLayout = (event: LayoutChangeEvent) => {
@@ -189,13 +176,7 @@ export default function InventoryCounterInputRow({
             <>
               <PressableThemed
                 className="h-11 w-11 items-center justify-center rounded-full"
-                onPress={() => {
-                  if (trailing.count <= 0) {
-                    confirmRemoval(trailing.onDecrement);
-                    return;
-                  }
-                  trailing.onDecrement();
-                }}
+                onPress={trailing.onDecrement}
                 accessibilityLabel={trailing.decrementAccessibilityLabel}
                 accessibilityHint={trailing.decrementAccessibilityHint}
                 accessibilityValue={{
@@ -266,13 +247,7 @@ export default function InventoryCounterInputRow({
               ) : null}
               <PressableThemed
                 className="h-11 w-11 items-center justify-center rounded-full"
-                onPress={() =>
-                  confirmRemoval(
-                    trailing.onRemove,
-                    trailing.removeConfirmationTitle,
-                    trailing.removeConfirmationMessage,
-                  )
-                }
+                onPress={trailing.onRemove}
                 accessibilityLabel={trailing.removeAccessibilityLabel}
                 accessibilityHint={trailing.removeAccessibilityHint}
               >

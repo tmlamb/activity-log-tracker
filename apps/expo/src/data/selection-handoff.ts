@@ -21,8 +21,6 @@ export interface ActivitySettingsInput {
   activity: DraftActivity;
   /** Exercises used elsewhere in a member's superset, hidden from its picks. */
   otherExerciseIds: string[];
-  /** Rows already saved in the session, which ask before being removed. */
-  savedRowIds: string[];
   /** End time for new sets in a finished session; undefined when planning. */
   terminalEndMs: number | null | undefined;
   /**

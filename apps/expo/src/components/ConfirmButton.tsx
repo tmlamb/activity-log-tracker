@@ -1,7 +1,7 @@
 import { useRef } from "react";
-import { Alert } from "react-native";
 
 import type { variantClasses } from "./Card";
+import { confirmAction } from "~/utils/confirm-action";
 import Card from "./Card";
 import { Text } from "./font-scale-text";
 import PressableThemed from "./PressableThemed";
@@ -14,6 +14,8 @@ interface Props {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  /** "alert" for rare actions that wipe data; see `confirmAction`. */
+  presentation?: "sheet" | "alert";
   children: React.ReactNode;
   cardVariants?: (keyof typeof variantClasses)[];
 }
@@ -26,6 +28,7 @@ export default function ConfirmButton({
   message,
   confirmText = "Confirm",
   cancelText = "Cancel",
+  presentation,
   children,
   cardVariants,
 }: Props) {
@@ -39,22 +42,18 @@ export default function ConfirmButton({
       onPress={() => {
         if (open.current) return;
         open.current = true;
-        Alert.alert(
+        confirmAction({
           title,
           message,
-          [
-            { text: cancelText, style: "cancel", onPress: close },
-            {
-              text: confirmText,
-              style: "destructive",
-              onPress: () => {
-                close();
-                onConfirm();
-              },
-            },
-          ],
-          { onDismiss: close },
-        );
+          confirmText,
+          cancelText,
+          presentation,
+          onConfirm: () => {
+            close();
+            onConfirm();
+          },
+          onCancel: close,
+        });
       }}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"

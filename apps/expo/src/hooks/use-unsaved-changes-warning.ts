@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { Alert } from "react-native";
 
+import { confirmAction } from "~/utils/confirm-action";
 import useReleasablePreventRemove from "./use-releasable-prevent-remove";
 
 /**
@@ -14,14 +14,13 @@ export default function useUnsavedChangesWarning(hasUnsavedChanges: boolean) {
   const { release } = useReleasablePreventRemove(
     hasUnsavedChanges,
     ({ repeat }) => {
-      Alert.alert(
-        "Discard Changes?",
-        "You have unsaved changes. Discard them and leave this form?",
-        [
-          { text: "Keep Editing", style: "cancel" },
-          { text: "Discard Changes", style: "destructive", onPress: repeat },
-        ],
-      );
+      confirmAction({
+        title: "Discard Changes?",
+        message: "You have unsaved changes. Discard them and leave this form?",
+        confirmText: "Discard Changes",
+        cancelText: "Keep Editing",
+        onConfirm: repeat,
+      });
     },
     {
       // Still here after all: let save handlers run again.

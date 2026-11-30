@@ -78,6 +78,7 @@ import { read, useGeneration } from "~/data/store";
 import useRouter from "~/hooks/use-router";
 import useSelectionRequests from "~/hooks/use-selection-requests";
 import useUnsavedChangesWarning from "~/hooks/use-unsaved-changes-warning";
+import { confirmAction } from "~/utils/confirm-action";
 import { sessionCompletedHaptic } from "~/utils/haptics";
 
 export default function SessionFormScreen() {
@@ -276,13 +277,6 @@ function SessionEditor({
         role: "activity",
         activity,
         otherExerciseIds: [],
-        savedRowIds:
-          session?.activities
-            .flatMap(supersetRows)
-            .flatMap((item) => [
-              item.id,
-              ...item.alternatives.map((alternative) => alternative.id),
-            ]) ?? [],
         terminalEndMs: terminalEndMs(),
         weights: {
           programId: initial.program.id,
@@ -297,41 +291,15 @@ function SessionEditor({
     );
   };
 
-  const removeActivity = (activity: DraftActivity) => {
-    const remove = () =>
-      updateDraft({
-        ...draftRef.current,
-        activities: draftRef.current.activities.filter(
-          (item) => item.id !== activity.id,
-        ),
-      });
-    const count = activity.alternatives.length;
-    const supersetCount = activity.supersets.length;
-    if (
-      !count &&
-      !supersetCount &&
-      !session?.activities.some((item) => item.id === activity.id)
-    ) {
-      remove();
-      return;
-    }
-    const parts = [
-      count ? `${count} alternative${count === 1 ? "" : "s"}` : null,
-      supersetCount
-        ? `${supersetCount} superset exercise${supersetCount === 1 ? "" : "s"}`
-        : null,
-    ].filter(Boolean);
-    Alert.alert(
-      "Delete Activity?",
-      parts.length
-        ? `This will remove the activity and its ${parts.join(" and ")} from this session.`
-        : "This will remove the activity from this session.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete Activity", style: "destructive", onPress: remove },
-      ],
-    );
-  };
+  // No confirmation: nothing is removed from the session until Save, and
+  // Cancel brings the activity back.
+  const removeActivity = (activity: DraftActivity) =>
+    updateDraft({
+      ...draftRef.current,
+      activities: draftRef.current.activities.filter(
+        (item) => item.id !== activity.id,
+      ),
+    });
   const moveActivity = (index: number, offset: -1 | 1) => {
     const items = [...draftRef.current.activities];
     const current = items[index];
@@ -477,18 +445,12 @@ function SessionEditor({
       openTemplateSelection();
       return;
     }
-    Alert.alert(
-      "Change Plan Source?",
-      "Switching to Plan From Template will discard your edits.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Discard Edits",
-          style: "destructive",
-          onPress: openTemplateSelection,
-        },
-      ],
-    );
+    confirmAction({
+      title: "Change Plan Source?",
+      message: "Switching to Plan From Template will discard your edits.",
+      confirmText: "Discard Edits",
+      onConfirm: openTemplateSelection,
+    });
   };
   const chooseScratch = () => {
     const apply = () => {
@@ -507,14 +469,12 @@ function SessionEditor({
       apply();
       return;
     }
-    Alert.alert(
-      "Change Plan Source?",
-      "Switching to Plan From Scratch will discard your edits.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Discard Edits", style: "destructive", onPress: apply },
-      ],
-    );
+    confirmAction({
+      title: "Change Plan Source?",
+      message: "Switching to Plan From Scratch will discard your edits.",
+      confirmText: "Discard Edits",
+      onConfirm: apply,
+    });
   };
   const changeDeload = (deload: boolean) => {
     const apply = () => updateDraft({ ...draftRef.current, deload });
@@ -523,14 +483,14 @@ function SessionEditor({
       session?.status !== "Incomplete" &&
       (session?.status !== "Done" || initial.policy?.isLatestCompletedInLineage)
     )
-      Alert.alert(
-        "Mark as Deload Session?",
-        "This session will be ignored when planning the next session from this template. The last completed non-deload session will be used instead.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Mark as Deload", onPress: apply },
-        ],
-      );
+      confirmAction({
+        title: "Mark as Deload Session?",
+        message:
+          "This session will be ignored when planning the next session from this template. The last completed non-deload session will be used instead.",
+        confirmText: "Mark as Deload",
+        destructive: false,
+        onConfirm: apply,
+      });
     else apply();
   };
   return (
@@ -815,20 +775,15 @@ function SessionEditor({
                     ...activity.dropSets,
                   ].some((set) => (set.actualReps ?? 0) <= 0),
                 );
-              Alert.alert(
-                "Complete Workout Session?",
-                missing
+              confirmAction({
+                title: "Complete Workout Session?",
+                message: missing
                   ? "Some sets do not have Actual Reps. Those sets will be marked Incomplete. You can enter their reps later."
                   : "This will mark the workout session as Done.",
-                [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Complete Session",
-                    style: missing ? "destructive" : "default",
-                    onPress: () => save("complete"),
-                  },
-                ],
-              );
+                confirmText: "Complete Session",
+                destructive: missing,
+                onConfirm: () => save("complete"),
+              });
             }}
           />
         )}

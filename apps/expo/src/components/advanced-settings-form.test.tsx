@@ -220,7 +220,6 @@ function request(input?: Partial<ActivitySettingsInput>) {
     role: "activity",
     activity,
     otherExerciseIds: [],
-    savedRowIds: [],
     terminalEndMs: undefined,
     weights: {
       programId: "p",
@@ -496,7 +495,7 @@ describe("advanced activity settings", () => {
     expect(view.result()).toBeNull();
   });
 
-  it("asks before removing an alternative that was already saved", async () => {
+  it("removes an alternative without asking, as nothing is saved until Done", async () => {
     const saved = {
       ...newDraftActivity(createId, undefined),
       id: "main",
@@ -507,16 +506,11 @@ describe("advanced activity settings", () => {
         ...saved,
         alternatives: [{ ...fields, id: "saved-alt", exerciseId: "e" }],
       },
-      savedRowIds: ["saved-alt"],
     });
     const view = await render();
     await view.click("Remove alternative exercise");
-    expect(env.alert).toHaveBeenCalledWith(
-      "Delete Alternative?",
-      expect.any(String),
-      expect.any(Array),
-    );
-    expect(env.dirty).toBe(false);
+    expect(env.alert).not.toHaveBeenCalled();
+    expect(env.dirty).toBe(true);
   });
 
   describe("drop sets", () => {

@@ -108,7 +108,6 @@ function AdvancedActivitySettings({
   const [supersetsCollapsed, setSupersetsCollapsed] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const { leaveWithoutWarning, hasLeft } = useUnsavedChangesWarning(dirty);
-  const savedRowIds = new Set(input.savedRowIds);
 
   /**
    * Store a new draft, keeping a superset aligned: nothing in it rests, and a
@@ -273,7 +272,6 @@ function AdvancedActivitySettings({
             ),
           ]),
         ],
-        savedRowIds: input.savedRowIds,
         terminalEndMs: input.terminalEndMs,
         weights: {
           ...input.weights,
@@ -284,42 +282,17 @@ function AdvancedActivitySettings({
     );
   };
 
-  const confirmRemoval = (
-    id: string,
-    title: string,
-    message: string,
-    remove: () => void,
-  ) => {
-    if (!savedRowIds.has(id)) {
-      remove();
-      return;
-    }
-    Alert.alert(`Delete ${title}?`, message, [
-      { text: "Cancel", style: "cancel" },
-      { text: `Delete ${title}`, style: "destructive", onPress: remove },
-    ]);
-  };
+  // No confirmation for removing a row: nothing changes in the session until
+  // it is saved, and Cancel brings the row back.
   const removeAlternative = (alternative: DraftAlternative) =>
-    confirmRemoval(
-      alternative.id,
-      "Alternative",
-      "This will remove the alternative exercise from this activity.",
-      () =>
-        updateAlternatives(
-          draftRef.current.alternatives.filter(
-            (item) => item.id !== alternative.id,
-          ),
-        ),
+    updateAlternatives(
+      draftRef.current.alternatives.filter(
+        (item) => item.id !== alternative.id,
+      ),
     );
   const removeSuperset = (superset: DraftSupersetMember) =>
-    confirmRemoval(
-      superset.id,
-      "Superset Exercise",
-      "This will remove the superset exercise from this activity.",
-      () =>
-        updateSupersets(
-          draftRef.current.supersets.filter((item) => item.id !== superset.id),
-        ),
+    updateSupersets(
+      draftRef.current.supersets.filter((item) => item.id !== superset.id),
     );
   const swap = <T,>(items: T[], index: number, offset: -1 | 1) => {
     const next = [...items];
