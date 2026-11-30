@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { format } from "date-fns";
 
 import type { BarChartPoint } from "./BarChart";
 import type { ExerciseSetInsightsView as ExerciseSetInsights } from "~/data/insight-presenters";
+import { formatNumericDay } from "~/utils/locale-format";
 import BarChart from "./BarChart";
 import Card from "./Card";
 import { DetailCardRow, NavigationCardRow } from "./CardRow";
@@ -47,7 +47,7 @@ function VolumeChart({
   const chartPoints: BarChartPoint[] = insights.points.map((point) => {
     const repOnly = point.completed && point.reps > 0 && point.weightLbs <= 0;
     const hasPlannedWeight = point.notStarted && point.weightLbs > 0;
-    const dateLabel = point.date ? format(point.date, "M/d") : "--";
+    const dateLabel = point.date ? formatNumericDay(point.date) : "--";
     // A set of the alternative this exercise was swapped out for.
     const alternative = point.alternativeName !== undefined;
     const context = `${dateLabel}${point.current ? ", current session" : ""}${alternative ? `, alternative exercise ${point.alternativeName}` : ""}`;

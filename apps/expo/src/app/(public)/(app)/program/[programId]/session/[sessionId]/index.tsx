@@ -3,7 +3,6 @@ import { Alert, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
-import { format } from "date-fns";
 
 import type {
   SessionActivity,
@@ -33,6 +32,7 @@ import {
   supersetSetOrder,
 } from "~/data/repositories/session-detail";
 import useRouter from "~/hooks/use-router";
+import { formatDayAndTime } from "~/utils/locale-format";
 
 const completed = (
   set: SessionDetail["activities"][number]["mainSets"][number],
@@ -183,10 +183,7 @@ const SessionContent = memo(function SessionContent({
                 <>
                   <DetailCardRow
                     label="Start Time"
-                    value={format(
-                      new Date(session.startMs),
-                      "MMM do,  hh:mm aa",
-                    )}
+                    value={formatDayAndTime(new Date(session.startMs))}
                     valueMaxFontSizeMultiplier={1.25}
                     stack={{ index: 1, size: summarySize }}
                   />

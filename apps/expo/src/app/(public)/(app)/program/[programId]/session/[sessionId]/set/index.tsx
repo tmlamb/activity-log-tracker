@@ -27,7 +27,6 @@ import {
   controlSize,
   font,
 } from "@expo/ui/swift-ui/modifiers";
-import { AntDesign } from "@expo/vector-icons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { twMerge } from "tailwind-merge";
 
@@ -427,14 +426,35 @@ function SetEditor({
       >
         <AnimatedViewStyled className="gap-10" layout={LinearTransition}>
           <View>
-            <ExerciseRow
-              exercise={context.exercise}
+            <DetailCardRow
+              label="Exercise"
+              value={
+                context.exercise
+                  ? `${context.exercise.name}${context.exercise.deleted ? " (Deleted)" : ""}`
+                  : "Unavailable exercise"
+              }
+              cardVariants={["multiline"]}
+              trailingAccessory={
+                context.exercise ? (
+                  <PressableThemed
+                    className="-mt-3 -mr-3 -mb-3 h-11 w-11 items-center justify-center"
+                    accessibilityLabel={`Edit exercise ${context.exercise.name}`}
+                    onPress={() => navigate("exercise")}
+                  >
+                    <Text maxFontSizeMultiplier={2.5} className="text-primary">
+                      <MaterialCommunityIcons
+                        name="information-variant-circle-outline"
+                        size={22}
+                      />
+                    </Text>
+                  </PressableThemed>
+                ) : undefined
+              }
               stack={
                 targetSummarySize > 1
                   ? { index: 0, size: targetSummarySize }
                   : undefined
               }
-              onPress={() => navigate("exercise")}
             />
             {showTarget && (
               <DetailCardRow
@@ -731,48 +751,5 @@ function SetEditor({
         </View>
       )}
     </>
-  );
-}
-
-/**
- * The set's exercise. The whole row opens the exercise for editing, like a
- * linked item in a native list, with a chevron to show it can be tapped.
- */
-function ExerciseRow({
-  exercise,
-  stack,
-  onPress,
-}: {
-  exercise: SetExecutionContext["exercise"];
-  stack: { index: number; size: number } | undefined;
-  onPress: () => void;
-}) {
-  if (!exercise)
-    return (
-      <DetailCardRow
-        label="Exercise"
-        value="Unavailable exercise"
-        cardVariants={["multiline"]}
-        stack={stack}
-      />
-    );
-  return (
-    <PressableThemed
-      accessibilityRole="button"
-      accessibilityLabel={`Edit exercise ${exercise.name}`}
-      onPress={onPress}
-    >
-      <DetailCardRow
-        label="Exercise"
-        value={`${exercise.name}${exercise.deleted ? " (Deleted)" : ""}`}
-        cardVariants={["multiline"]}
-        trailingAccessory={
-          <Text maxFontSizeMultiplier={2.5} className="text-muted">
-            <AntDesign name="right" size={15} />
-          </Text>
-        }
-        stack={stack}
-      />
-    </PressableThemed>
   );
 }

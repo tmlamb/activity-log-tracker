@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Modal, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
-import { format } from "date-fns";
 
 import type { variantClasses } from "./Card";
+import { formatDate, formatTime } from "~/utils/locale-format";
 import { NavigationCardRow } from "./CardRow";
 import { Text } from "./font-scale-text";
 import { HeaderTextAction } from "./HeaderAction";
@@ -16,7 +16,6 @@ interface DateTimeInputThemedProps {
   value: Date;
   mode: DateTimeInputMode;
   onChange: (value: Date) => void;
-  displayFormat?: string;
   accessibilityLabel?: string;
   testID?: string;
   className?: string;
@@ -49,7 +48,6 @@ export default function DateTimeInputThemed({
   value,
   mode,
   onChange,
-  displayFormat = mode === "date" ? "MMM d, yyyy" : "h:mm aa",
   accessibilityLabel,
   testID,
   className,
@@ -59,7 +57,8 @@ export default function DateTimeInputThemed({
   const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [draftValue, setDraftValue] = useState(value);
-  const displayedValue = format(value, displayFormat);
+  const displayedValue =
+    mode === "date" ? formatDate(value) : formatTime(value);
 
   const openPicker = () => {
     setDraftValue(value);

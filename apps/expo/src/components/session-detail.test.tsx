@@ -25,6 +25,11 @@ const env = vi.hoisted(() => ({
   },
 }));
 
+// The device's region and clock settings: US, 12-hour.
+vi.mock("expo-localization", () => ({
+  getLocales: () => [{ regionCode: "US" }],
+  getCalendars: () => [{ uses24hourClock: false }],
+}));
 vi.mock("react-native", () => ({
   Alert: { alert: vi.fn() },
   View: ({ children }: PropsWithChildren) => <div>{children}</div>,

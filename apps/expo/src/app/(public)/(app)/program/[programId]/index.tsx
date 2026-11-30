@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useNativeVariable } from "react-native-css";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
-import { addDays, format, isSameMonth } from "date-fns";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { addDays } from "date-fns";
 
 import type { ProgramOverview } from "~/data/domain/program-timeline";
 import BottomActionBar from "~/components/BottomActionBar";
@@ -11,8 +12,10 @@ import {
   CollapsibleSection,
   CollapsibleSectionList,
 } from "~/components/CollapsibleSection";
-import { headerIcons, useHeaderButtonProps } from "~/components/header-toolbar";
+import { Text } from "~/components/font-scale-text";
+import { headerIcons } from "~/components/header-toolbar";
 import MissingDataRedirect from "~/components/MissingDataRedirect";
+import PressableThemed from "~/components/PressableThemed";
 import {
   HelperText,
   ScreenHeading,
@@ -24,6 +27,7 @@ import {
   useProgramWeek,
 } from "~/data/queries";
 import useRouter from "~/hooks/use-router";
+import { formatDayRange } from "~/utils/locale-format";
 
 interface WeekItem {
   key: string;
@@ -138,7 +142,6 @@ function ProgramContent({
 }) {
   const router = useRouter();
   const primaryColor = useNativeVariable("--primary") as string;
-  const headerButton = useHeaderButtonProps();
   const overrides = useRef(new Set<string>());
   const currentIndex = overview.weeks.findIndex(
     ({ week }) => week === overview.currentWeek,
@@ -147,9 +150,7 @@ function ProgramContent({
     ({ week, sessionCount }, index) => {
       const start = addDays(new Date(overview.programStartMs), (week - 1) * 7);
       const end = addDays(start, 6);
-      const dateRange = isSameMonth(start, end)
-        ? `${format(start, "MMM d")}-${format(end, "d")}`
-        : `${format(start, "MMM d")}-${format(end, "MMM d")}`;
+      const dateRange = formatDayRange(start, end);
       return {
         key: `week-${week}`,
         week,
@@ -172,18 +173,6 @@ function ProgramContent({
             )
           }
         />
-        {/* Edit sits at the trailing edge, where iOS puts its Edit button. */}
-        <Stack.Toolbar.Button
-          {...headerButton()}
-          accessibilityLabel={`Edit workout program ${program.name}`}
-          onPress={() =>
-            router.push(
-              `/(public)/(app)/program/form?programId=${encodeURIComponent(program.id)}`,
-            )
-          }
-        >
-          Edit
-        </Stack.Toolbar.Button>
       </Stack.Toolbar>
       <CollapsibleSectionList
         className="flex-1"
@@ -197,6 +186,24 @@ function ProgramContent({
               label="Program"
               value={program.name}
               cardVariants={["multiline"]}
+              trailingAccessory={
+                <Link
+                  href={`/(public)/(app)/program/form?programId=${encodeURIComponent(program.id)}`}
+                  asChild
+                >
+                  <PressableThemed
+                    className="-mt-3 -mr-3 -mb-3 h-11 w-11 items-center justify-center"
+                    accessibilityLabel={`Edit workout program ${program.name}`}
+                  >
+                    <Text maxFontSizeMultiplier={2.5} className="text-primary">
+                      <MaterialCommunityIcons
+                        name="information-variant-circle-outline"
+                        size={22}
+                      />
+                    </Text>
+                  </PressableThemed>
+                </Link>
+              }
             />
             <ScreenHeading>Workout Sessions</ScreenHeading>
           </>

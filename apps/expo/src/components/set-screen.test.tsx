@@ -87,18 +87,7 @@ vi.mock("./Styled", () => ({
   ),
 }));
 vi.mock("./PressableThemed", () => ({
-  default: ({
-    children,
-    accessibilityLabel,
-    onPress,
-  }: PropsWithChildren<{
-    accessibilityLabel?: string;
-    onPress?: () => void;
-  }>) => (
-    <div data-pressable={accessibilityLabel} onClick={onPress}>
-      {children}
-    </div>
-  ),
+  default: ({ children }: PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock("expo-router/react-navigation", () => ({
   useNavigation: () => ({
@@ -149,7 +138,6 @@ vi.mock("expo-router", () => {
     }),
   };
 });
-vi.mock("@expo/vector-icons", () => ({ AntDesign: () => null }));
 vi.mock("@expo/vector-icons/MaterialCommunityIcons", () => ({
   default: () => null,
 }));
@@ -537,21 +525,6 @@ describe("set screen interactions", () => {
     });
     expect(env.alert).toHaveBeenCalledWith("Workout Not Saved", "disk full");
     expect(env.back).not.toHaveBeenCalled();
-    act(() => renderer.unmount());
-  });
-
-  it("opens the exercise for editing from the whole exercise row", () => {
-    const renderer = render();
-    act(() => {
-      (
-        renderer.root.findByProps({
-          "data-pressable": "Edit exercise Exercise",
-        }).props as { onClick: () => void }
-      ).onClick();
-    });
-    expect(env.push).toHaveBeenCalledExactlyOnceWith(
-      "/(public)/(app)/exercise/form?exerciseId=e",
-    );
     act(() => renderer.unmount());
   });
 

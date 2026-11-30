@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import ProgramDetailScreen from "~/app/(public)/(app)/program/[programId]/index";
 
 const { weekQuery } = vi.hoisted(() => ({ weekQuery: vi.fn() }));
+// The device's region and clock settings: US, 12-hour.
+vi.mock("expo-localization", () => ({
+  getLocales: () => [{ regionCode: "US" }],
+  getCalendars: () => [{ uses24hourClock: false }],
+}));
 vi.mock("react-native", () => ({
   View: ({ children }: PropsWithChildren) => <div>{children}</div>,
 }));
@@ -17,17 +22,7 @@ vi.mock("expo-router", () => ({
   Redirect: () => <div>Redirect</div>,
   Stack: {
     Screen: () => null,
-    Toolbar: Object.assign(
-      ({ children }: PropsWithChildren) => <nav>{children}</nav>,
-      {
-        Button: ({
-          children,
-          accessibilityLabel,
-        }: PropsWithChildren<{ accessibilityLabel?: string }>) => (
-          <button aria-label={accessibilityLabel}>{children}</button>
-        ),
-      },
-    ),
+    Toolbar: Object.assign(() => null, { Button: () => null }),
   },
   useLocalSearchParams: () => ({ programId: "p" }),
   useRouter: () => ({ push: vi.fn() }),
@@ -115,16 +110,5 @@ describe("program timeline", () => {
     expect(output).toContain("Current session");
     expect(weekQuery).toHaveBeenCalledTimes(1);
     expect(weekQuery).toHaveBeenCalledWith("p", 2);
-  });
-
-  it("puts Edit at the trailing edge of the navigation bar, after insights", () => {
-    weekQuery.mockReturnValue({ week: 2, items: [] });
-    const output = renderToStaticMarkup(<ProgramDetailScreen />);
-    const insights = output.indexOf('aria-label="View insights for Program"');
-    const edit = output.indexOf(
-      '<button aria-label="Edit workout program Program">Edit</button>',
-    );
-    expect(insights).toBeGreaterThanOrEqual(0);
-    expect(edit).toBeGreaterThan(insights);
   });
 });

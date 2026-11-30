@@ -7,6 +7,11 @@ import ExerciseInsights from "./exercise-insights";
 
 const env = vi.hoisted(() => ({ points: [] as BarChartPoint[] }));
 
+// The device's region and clock settings: US, 12-hour.
+vi.mock("expo-localization", () => ({
+  getLocales: () => [{ regionCode: "US" }],
+  getCalendars: () => [{ uses24hourClock: false }],
+}));
 vi.mock("react-native", () => ({
   ScrollView: ({ children }: PropsWithChildren) => <div>{children}</div>,
   View: ({ children }: PropsWithChildren) => <div>{children}</div>,
