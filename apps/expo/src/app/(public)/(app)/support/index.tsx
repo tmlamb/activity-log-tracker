@@ -6,7 +6,6 @@ import * as Updates from "expo-updates";
 import BusyOverlay, { afterNextPaint } from "~/components/BusyOverlay";
 import { PrimaryCardAction } from "~/components/CardRow";
 import ConfirmButton from "~/components/ConfirmButton";
-import { useHeaderButtonProps } from "~/components/header-toolbar";
 import { HelperText } from "~/components/Typography";
 import {
   exportBackup,
@@ -23,12 +22,12 @@ import { version as appVersion } from "../../../../../package.json";
 
 export default function SupportScreen() {
   const router = useRouter();
-  const headerButton = useHeaderButtonProps();
   // Sharing and picking a file are still asynchronous.
   const [pending, setPending] = useState(false);
   // Shown while large backups are validated or restored synchronously.
   const [progress, setProgress] = useState<string | null>(null);
   const busy = useRef(false);
+  const working = pending || progress !== null;
   const runFileAction = async (job: () => Promise<void>, failure: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -117,16 +116,11 @@ export default function SupportScreen() {
         : "unavailable"));
   return (
     <>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          {...headerButton("foreground")}
-          disabled={pending || progress !== null}
-          accessibilityLabel="Close Support"
-          onPress={() => router.back()}
-        >
-          Done
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      {/* A pushed screen, so it keeps the system back button. Leaving waits
+          for a backup, restore or file picker to finish. */}
+      <Stack.Screen
+        options={{ headerBackVisible: !working, gestureEnabled: !working }}
+      />
       <ScrollView
         className="flex-1"
         contentContainerClassName="grow px-5 pt-5 gap-6 justify-between pb-18"

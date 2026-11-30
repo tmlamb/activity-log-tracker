@@ -78,6 +78,7 @@ import { read, useGeneration } from "~/data/store";
 import useRouter from "~/hooks/use-router";
 import useSelectionRequests from "~/hooks/use-selection-requests";
 import useUnsavedChangesWarning from "~/hooks/use-unsaved-changes-warning";
+import { sessionCompletedHaptic } from "~/utils/haptics";
 
 export default function SessionFormScreen() {
   const { programId, sessionId } = useLocalSearchParams<{
@@ -458,6 +459,7 @@ function SessionEditor({
       );
       return;
     }
+    if (action === "complete") sessionCompletedHaptic();
     leaveWithoutWarning(() => {
       if (action === "complete")
         router.dismissTo(

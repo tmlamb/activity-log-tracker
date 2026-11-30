@@ -17,6 +17,7 @@ const env = vi.hoisted(() => ({
   prepare: vi.fn(),
   restore: vi.fn(),
   overlay: () => undefined as string | undefined,
+  screenOptions: { headerBackVisible: true, gestureEnabled: true },
   painted: [] as (() => void)[],
 }));
 
@@ -31,8 +32,10 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-router", () => ({
   Stack: {
-    Screen: () => null,
-    Toolbar: Object.assign(() => null, { Button: () => null }),
+    Screen: ({ options }: { options: typeof env.screenOptions }) => {
+      env.screenOptions = options;
+      return null;
+    },
   },
   useRouter: () => ({ back: env.back }),
 }));
@@ -133,8 +136,13 @@ describe("support screen restore", () => {
 
   it("shows progress while checking and while restoring a backup", async () => {
     const { renderer, press, confirm, paint } = render();
+    // The system back button and swipe are available until work starts.
+    const canLeave = { headerBackVisible: true, gestureEnabled: true };
+    const cannotLeave = { headerBackVisible: false, gestureEnabled: false };
+    expect(env.screenOptions).toEqual(canLeave);
     await press();
     expect(env.overlay()).toBe("Checking backup…");
+    expect(env.screenOptions).toEqual(cannotLeave);
     expect(env.prepare).not.toHaveBeenCalled();
     await paint();
     expect(env.prepare).toHaveBeenCalledWith("{}");
@@ -147,6 +155,7 @@ describe("support screen restore", () => {
 
     confirm();
     expect(env.overlay()).toBe("Restoring backup…");
+    expect(env.screenOptions).toEqual(cannotLeave);
     expect(env.restore).not.toHaveBeenCalled();
     await paint();
     expect(env.restore).toHaveBeenCalledWith({ prepared: true });

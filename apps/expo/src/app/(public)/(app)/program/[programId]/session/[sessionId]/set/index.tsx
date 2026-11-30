@@ -63,6 +63,7 @@ import { DEFAULT_DROP_PERCENT } from "~/data/domain/set-execution";
 import { useEquipment, useExerciseDetail, useSetContext } from "~/data/queries";
 import useReleasablePreventRemove from "~/hooks/use-releasable-prevent-remove";
 import useRouter from "~/hooks/use-router";
+import { setCompletedHaptic } from "~/utils/haptics";
 
 /** Presses of the start/complete button closer together than this are one. */
 const ACTION_DOUBLE_PRESS_MS = 800;
@@ -320,6 +321,7 @@ function SetEditor({
       return;
     }
     if (action !== "complete") return;
+    setCompletedHaptic();
     leavingRef.current = true;
     await dismissKeyboardBeforePop();
     release();

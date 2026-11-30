@@ -18,6 +18,7 @@ const env = vi.hoisted(() => ({
   alert: vi.fn(),
 }));
 vi.mock("react-native-get-random-values", () => ({}));
+vi.mock("~/utils/haptics", () => ({ sessionCompletedHaptic: vi.fn() }));
 vi.mock("react-native", () => ({
   Alert: { alert: env.alert },
   View: ({ children }: PropsWithChildren) => <div>{children}</div>,

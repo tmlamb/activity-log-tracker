@@ -32,6 +32,7 @@ import {
   supersetSetOrder,
 } from "~/data/repositories/session-detail";
 import useRouter from "~/hooks/use-router";
+import { sessionCompletedHaptic } from "~/utils/haptics";
 import { formatDayAndTime } from "~/utils/locale-format";
 
 const completed = (
@@ -118,11 +119,12 @@ const SessionContent = memo(function SessionContent({
       );
       return;
     }
-    if (done)
+    if (done) {
+      sessionCompletedHaptic();
       router.dismissTo(
         `/(public)/(app)/program/${encodeURIComponent(session.programId)}`,
       );
-    else
+    } else
       Alert.alert("Session Changed", "The session can no longer be completed.");
   };
   const setsPending = session.activities

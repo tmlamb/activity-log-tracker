@@ -3,6 +3,7 @@ import { act, create } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkoutSetDetailScreen from "~/app/(public)/(app)/program/[programId]/session/[sessionId]/set/index";
+import { setCompletedHaptic } from "~/utils/haptics";
 
 const env = vi.hoisted(() => ({
   back: vi.fn(),
@@ -138,6 +139,7 @@ vi.mock("expo-router", () => {
     }),
   };
 });
+vi.mock("~/utils/haptics", () => ({ setCompletedHaptic: vi.fn() }));
 vi.mock("@expo/vector-icons/MaterialCommunityIcons", () => ({
   default: () => null,
 }));
@@ -476,6 +478,7 @@ describe("set screen interactions", () => {
   });
 
   it("saves recorded reps, then completes the set and navigates back", async () => {
+    vi.mocked(setCompletedHaptic).mockClear();
     const renderer = render();
     change(renderer, "Actual Reps");
     expect(env.patchSet).toHaveBeenCalledWith(
@@ -497,6 +500,7 @@ describe("set screen interactions", () => {
     );
     expect(env.preventRemove).toBe(false);
     expect(env.back).toHaveBeenCalledOnce();
+    expect(setCompletedHaptic).toHaveBeenCalledOnce();
     act(() => renderer.unmount());
   });
 
@@ -514,6 +518,7 @@ describe("set screen interactions", () => {
   });
 
   it("stays on the set when completing fails", async () => {
+    vi.mocked(setCompletedHaptic).mockClear();
     env.completeSet.mockImplementation(() => {
       throw new Error("disk full");
     });
@@ -525,6 +530,7 @@ describe("set screen interactions", () => {
     });
     expect(env.alert).toHaveBeenCalledWith("Workout Not Saved", "disk full");
     expect(env.back).not.toHaveBeenCalled();
+    expect(setCompletedHaptic).not.toHaveBeenCalled();
     act(() => renderer.unmount());
   });
 
