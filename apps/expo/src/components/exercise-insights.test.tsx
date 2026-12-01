@@ -198,6 +198,62 @@ describe("exercise insights alternatives", () => {
     act(() => renderer?.unmount());
   });
 
+  it("keeps a set with entered reps and weight pending until marked complete", () => {
+    const point = (overrides: object = {}) => ({
+      sessionId: JSON.stringify(overrides),
+      date: new Date(2026, 0, 5),
+      reps: 8,
+      weightLbs: 50,
+      volumeLbs: 400,
+      feedback: undefined,
+      current: true,
+      completed: false,
+      notStarted: false,
+      ...overrides,
+    });
+    let renderer: ReturnType<typeof create> | undefined;
+    act(() => {
+      renderer = create(
+        <ExerciseInsights
+          exerciseName="Bench"
+          sessionName="Day"
+          insights={[
+            {
+              setType: "Main",
+              setNumber: 1,
+              selected: true,
+              points: [
+                point(),
+                point({ notStarted: true }),
+                point({ weightLbs: 0, volumeLbs: 0 }),
+                point({ completed: true }),
+              ],
+            },
+          ]}
+        />,
+      );
+    });
+    const bars = env.points.map(({ display }) =>
+      display.type === "bar"
+        ? [
+            display.tone,
+            display.outline,
+            display.lines.map(({ text }) => text).join("/"),
+          ]
+        : display.type,
+    );
+    expect(bars).toEqual([
+      ["muted", "dotted", "8 reps/50 lbs/Pending"],
+      ["muted", "dotted", "8 reps/50 lbs/Pending"],
+      ["muted", "dotted", "8 reps/Pending"],
+      ["muted", undefined, "8 reps/50 lbs/ "],
+    ]);
+    expect(env.points[0]?.accessibilityLabel).toBe(
+      "1/5, current session, not marked complete, 8 reps at 50 pounds, 400 pounds of volume",
+    );
+    act(() => renderer?.unmount());
+  });
+
   it("calls a superset's main sets supersets and keeps warmup sets", () => {
     const set = (setType: "Warmup" | "Main", selected: boolean) => ({
       setType,

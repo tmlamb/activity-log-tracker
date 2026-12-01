@@ -27,9 +27,15 @@ function VolumeChart({
   stack: { index: number; size: number };
   superset?: boolean;
 }) {
+  // Reps and weight entered for a set not yet marked complete.
+  const isEntered = (point: ExerciseSetInsights["points"][number]) =>
+    !point.completed && !point.notStarted && point.reps > 0;
   const repOnlyValues = insights.points
     .filter(
-      (point) => point.completed && point.reps > 0 && point.weightLbs <= 0,
+      (point) =>
+        (point.completed || isEntered(point)) &&
+        point.reps > 0 &&
+        point.weightLbs <= 0,
     )
     .map((point) => point.reps);
   const hasWeightedBars = insights.points.some(
@@ -45,8 +51,12 @@ function VolumeChart({
       ? `Superset ${insights.setNumber}`
       : `${insights.setType} Set ${insights.setNumber}`;
   const chartPoints: BarChartPoint[] = insights.points.map((point) => {
-    const repOnly = point.completed && point.reps > 0 && point.weightLbs <= 0;
+    const entered = isEntered(point);
+    const repOnly =
+      (point.completed || entered) && point.reps > 0 && point.weightLbs <= 0;
     const hasPlannedWeight = point.notStarted && point.weightLbs > 0;
+    // Pending until the set is marked complete, whether planned or entered.
+    const pendingWeighted = hasPlannedWeight || (entered && !repOnly);
     const dateLabel = point.date ? formatNumericDay(point.date) : "--";
     // A set of the alternative this exercise was swapped out for.
     const alternative = point.alternativeName !== undefined;
@@ -55,16 +65,20 @@ function VolumeChart({
       ? hasPlannedWeight
         ? `${dateLabel}, current session, not started, ${numberFormatter.format(point.reps)} planned reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of planned volume`
         : `${dateLabel}, current session, not started`
-      : repOnly
-        ? `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps, no recorded weight`
-        : `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of volume`;
+      : entered
+        ? repOnly
+          ? `${dateLabel}, current session, not marked complete, ${numberFormatter.format(point.reps)} reps, no recorded weight`
+          : `${dateLabel}, current session, not marked complete, ${numberFormatter.format(point.reps)} reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of volume`
+        : repOnly
+          ? `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps, no recorded weight`
+          : `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of volume`;
     const tone =
       point.feedback === "Easy"
         ? "info"
         : point.feedback === "Hard"
           ? "primary"
           : "muted";
-    const display: BarChartPoint["display"] = hasPlannedWeight
+    const display: BarChartPoint["display"] = pendingWeighted
       ? {
           type: "bar",
           tone: "muted",
@@ -88,18 +102,20 @@ function VolumeChart({
         : repOnly
           ? {
               type: "bar",
-              tone,
+              tone: entered ? "muted" : tone,
               heightRatio: point.reps / maxRepOnlyReps,
-              minimumHeight: alternative ? 40 : 24,
-              outline: alternative ? "solid" : undefined,
+              minimumHeight: alternative || entered ? 40 : 24,
+              outline: entered ? "dotted" : alternative ? "solid" : undefined,
               lines: [
                 {
                   text: `${numberFormatter.format(point.reps)} reps`,
                   strong: true,
                 },
-                ...(alternative
-                  ? [{ text: "Alt.", tabularNumbers: false }]
-                  : []),
+                ...(entered
+                  ? [{ text: "Pending", tabularNumbers: false }]
+                  : alternative
+                    ? [{ text: "Alt.", tabularNumbers: false }]
+                    : []),
               ],
             }
           : point.volumeLbs > 0
