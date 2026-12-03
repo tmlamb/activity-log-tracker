@@ -64,10 +64,12 @@ export function readPortableFactsV2(reader: Db) {
     actualReps: number | null;
     value: number | null;
     unit: Unit | null;
+    bodyValue: number | null;
+    bodyUnit: Unit | null;
     startMs: number | null;
     endMs: number | null;
   }>(
-    "SELECT program_id AS programId, session_id AS sessionId, activity_id AS activityId, id, kind, position, status, feedback, actual_reps AS actualReps, weight_value AS value, weight_unit AS unit, start_ms AS startMs, end_ms AS endMs FROM workout_sets ORDER BY program_id, session_id, activity_id, kind, position",
+    "SELECT program_id AS programId, session_id AS sessionId, activity_id AS activityId, id, kind, position, status, feedback, actual_reps AS actualReps, weight_value AS value, weight_unit AS unit, body_load_value AS bodyValue, body_load_unit AS bodyUnit, start_ms AS startMs, end_ms AS endMs FROM workout_sets ORDER BY program_id, session_id, activity_id, kind, position",
   );
   const exercises = reader.getAllSync<{
     id: string;
@@ -78,15 +80,19 @@ export function readPortableFactsV2(reader: Db) {
     maxUnit: Unit | null;
     notes: string | null;
     deleted: number;
+    bodyweightPercent: number | null;
+    assisted: number;
   }>(
-    "SELECT id, name, load_kind AS loadKind, barbell_id AS barbellId, one_rep_max_value AS maxValue, one_rep_max_unit AS maxUnit, notes, deleted FROM exercises ORDER BY position",
+    "SELECT id, name, load_kind AS loadKind, barbell_id AS barbellId, one_rep_max_value AS maxValue, one_rep_max_unit AS maxUnit, notes, deleted, bodyweight_percent AS bodyweightPercent, assisted FROM exercises ORDER BY position",
   );
   const presets = reader.getAllSync<{
     id: string;
     name: string;
     loadKind: LoadKind;
+    bodyweightPercent: number | null;
+    assisted: number;
   }>(
-    "SELECT id, name, load_kind AS loadKind FROM exercise_presets ORDER BY position",
+    "SELECT id, name, load_kind AS loadKind, bodyweight_percent AS bodyweightPercent, assisted FROM exercise_presets ORDER BY position",
   );
   const exerciseMuscles = reader.getAllSync<{
     ownerId: string;
@@ -241,6 +247,8 @@ export function buildPortableDataV2(
     position: _position,
     value,
     unit,
+    bodyValue,
+    bodyUnit,
     ...set
   } of sets) {
     const activity = activityMap.get(key(programId, sessionId, activityId));
@@ -248,6 +256,7 @@ export function buildPortableDataV2(
     activity[setField(kind)].push({
       ...set,
       weight: weight(value, unit),
+      bodyLoad: weight(bodyValue, bodyUnit),
     });
   }
   const memberships = (rows: { ownerId: string; name: string }[]) => {
@@ -263,14 +272,18 @@ export function buildPortableDataV2(
   const presetLabels = memberships(presetMuscles);
   return {
     programs: [...programMap.values()],
-    exercises: exercises.map(({ maxValue, maxUnit, deleted, ...exercise }) => ({
-      ...exercise,
-      deleted: deleted === 1,
-      oneRepMax: weight(maxValue, maxUnit),
-      primaryMuscles: exerciseLabels.get(exercise.id) ?? [],
-    })),
-    presets: presets.map((preset) => ({
+    exercises: exercises.map(
+      ({ maxValue, maxUnit, deleted, assisted, ...exercise }) => ({
+        ...exercise,
+        assisted: assisted === 1,
+        deleted: deleted === 1,
+        oneRepMax: weight(maxValue, maxUnit),
+        primaryMuscles: exerciseLabels.get(exercise.id) ?? [],
+      }),
+    ),
+    presets: presets.map(({ assisted, ...preset }) => ({
       ...preset,
+      assisted: assisted === 1,
       primaryMuscles: presetLabels.get(preset.id) ?? [],
     })),
     equipment: { barbells, plates },

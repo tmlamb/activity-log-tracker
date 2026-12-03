@@ -17,12 +17,18 @@ import { buildPortableDataV2, readPortableFactsV2 } from "./backup/export-v2";
 import { serializePortableBackupV2 } from "./backup/portable-v2";
 import { transaction } from "./database/db";
 import { defaultDomainData, replaceDomainData } from "./lifecycle/replace";
+import { setBodyWeightEnabled } from "./repositories/body-loads";
 import {
   listMuscleCatalog,
   replaceMuscleCatalog,
 } from "./repositories/catalog";
 import { getEquipment, replaceEquipment } from "./repositories/equipment";
 import * as exercises from "./repositories/exercises";
+import * as healthWorkouts from "./repositories/health-workouts";
+import {
+  getHealthSyncSinceMs,
+  setHealthSyncSinceMs,
+} from "./repositories/health-workouts";
 import { materializeExercisePreset as materializePreset } from "./repositories/materialize-preset";
 import * as programs from "./repositories/programs";
 import {
@@ -123,6 +129,25 @@ export function replaceEquipmentInventory(
       throw new Error("Equipment changed. Reopen this screen before saving.");
     replaceEquipment(db, equipment);
   });
+}
+
+/**
+ * Start using the health store, once the user has been asked for access:
+ * sessions that end from now on are saved to it as workouts, and its body
+ * weight is used to record what sets of bodyweight exercises moved. What the
+ * user allows of that is theirs to change in the Health app, so nothing here
+ * turns it off again.
+ */
+export function connectHealth() {
+  write((db) => {
+    if (getHealthSyncSinceMs(db) === null) setHealthSyncSinceMs(db, Date.now());
+    setBodyWeightEnabled(db, true);
+  });
+}
+
+/** Don't introduce the health store at launch again. */
+export function dismissHealthPrimer() {
+  write((db) => healthWorkouts.dismissHealthPrimer(db));
 }
 
 // Exercises

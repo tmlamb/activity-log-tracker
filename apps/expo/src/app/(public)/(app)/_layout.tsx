@@ -84,6 +84,20 @@ export default function AppLayout() {
       />
       <Stack.Screen
         dangerouslySingular={singular}
+        name="health/index"
+        // Pushed from the home screen, or opened as a sheet over a modal such
+        // as the exercise form, which says so in its link.
+        options={({ route }) => ({
+          title: "Apple Health",
+          presentation:
+            (route.params as { presented?: string } | undefined)?.presented ===
+            "modal"
+              ? "modal"
+              : "card",
+        })}
+      />
+      <Stack.Screen
+        dangerouslySingular={singular}
         name="exercise/settings/index"
         options={{
           title: "Manage Exercises",

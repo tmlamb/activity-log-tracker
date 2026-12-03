@@ -32,6 +32,11 @@ export interface WorkoutSet {
   status: "Planned" | "Ready" | "Done" | "Incomplete";
   type: "Warmup" | "Main";
   weight?: Weight;
+  /**
+   * What the set moved from the user's body weight, on top of `weight`; only
+   * sets of bodyweight exercises have one.
+   */
+  bodyLoad?: Weight;
   actualReps?: number;
   feedback: "Easy" | "Neutral" | "Hard";
 }
@@ -85,6 +90,13 @@ export interface Exercise {
   primaryMuscles?: MuscleGroup[];
   notes?: string;
   deleted?: boolean;
+  /**
+   * The share of the user's body weight the exercise moves, as a fraction (1
+   * for a pull-up); absent when it moves none.
+   */
+  bodyweightPercent?: number;
+  /** The weight of a set is how much help it had, recorded negative. */
+  assisted?: boolean;
 }
 
 export type SessionStatus = "Planned" | "Ready" | "Incomplete" | "Done";
@@ -300,6 +312,18 @@ export const cleanupInactiveSession = (
 
 const kilogramsToPounds = (kilograms: number) => kilograms * 2.2046226218;
 
+/**
+ * A weight in pounds as it counts toward volume. A negative weight is
+ * assistance, such as on an assisted pull-up; it never counts below zero.
+ */
+const countedLbs = (weight?: Weight) =>
+  !weight
+    ? 0
+    : Math.max(
+        0,
+        weight.unit === "kg" ? kilogramsToPounds(weight.value) : weight.value,
+      );
+
 export const round5 = (value: number) => Math.round(value / 5) * 5;
 
 const warmupPercentageMap: Record<number, number[]> = {
@@ -419,11 +443,7 @@ export const buildExerciseInsights = (
         (current && activity && workoutSet
           ? plannedWeightForWorkoutSet(activity, workoutSet, exercise.oneRepMax)
           : undefined);
-      const weightLbs = weight
-        ? weight.unit === "kg"
-          ? kilogramsToPounds(weight.value)
-          : weight.value
-        : 0;
+      const weightLbs = countedLbs(weight);
       const date = [
         workoutSet?.start,
         workoutSet?.end,
@@ -625,6 +645,45 @@ export const templateSessionForPlanning = (
   );
 };
 
+/** A weight in pounds as recorded, negative for assistance; 0 for none. */
+const recordedLbs = (weight?: Weight) =>
+  !weight
+    ? 0
+    : weight.unit === "kg"
+      ? kilogramsToPounds(weight.value)
+      : weight.value;
+
+/**
+ * What one rep of a set moves, in pounds: its weight, once per side of a pair,
+ * on top of what it moves from body weight, which is moved once whatever the
+ * equipment adds. Assistance, a negative weight, takes from the body weight
+ * moved and never below zero.
+ */
+const repLoadLbs = (
+  weight: Weight | undefined,
+  weightMultiplier: number,
+  bodyLoad?: Weight,
+) =>
+  Math.max(0, recordedLbs(weight) * weightMultiplier + recordedLbs(bodyLoad));
+
+/**
+ * The weight a percent load plans from the one rep max. An assisted
+ * exercise's weight is help, which a one rep max can't plan; it keeps the
+ * set's own weight, as an RPE load does.
+ */
+const percentLoadWeight = (activity: Activity, exercise?: Exercise) =>
+  activity.load.type === "PERCENT" &&
+  !exercise?.assisted &&
+  (exercise?.oneRepMax?.value ?? 0) > 0
+    ? {
+        value: round5((exercise?.oneRepMax?.value ?? 0) * activity.load.value),
+        unit: exercise?.oneRepMax?.unit ?? ("lbs" as const),
+      }
+    : undefined;
+
+const plansFromPercent = (activity: Activity, exercise?: Exercise) =>
+  activity.load.type === "PERCENT" && !exercise?.assisted;
+
 export const plannedSessionVolumeLbs = (
   session: Session,
   exercises: readonly Exercise[],
@@ -637,25 +696,15 @@ export const plannedSessionVolumeLbs = (
     const exercise = exercisesById.get(activity.exerciseId);
     const reps = plannedRepsFromTemplateActivity(activity);
     const weightMultiplier = exercise?.loadKind === "WEIGHT_PAIR" ? 2 : 1;
-    const percentWeight =
-      activity.load.type === "PERCENT" && (exercise?.oneRepMax?.value ?? 0) > 0
-        ? {
-            value: round5(
-              (exercise?.oneRepMax?.value ?? 0) * activity.load.value,
-            ),
-            unit: exercise?.oneRepMax?.unit ?? ("lbs" as const),
-          }
-        : undefined;
+    const percentWeight = percentLoadWeight(activity, exercise);
     const activityVolume = activity.mainSets.reduce((volume, mainSet) => {
-      const weight =
-        activity.load.type === "PERCENT" ? percentWeight : mainSet.weight;
-      const weightLbs = weight
-        ? weight.unit === "kg"
-          ? kilogramsToPounds(weight.value)
-          : weight.value
-        : 0;
+      const weight = plansFromPercent(activity, exercise)
+        ? percentWeight
+        : mainSet.weight;
 
-      return volume + reps * weightLbs * weightMultiplier;
+      return (
+        volume + reps * repLoadLbs(weight, weightMultiplier, mainSet.bodyLoad)
+      );
     }, 0);
 
     return sessionVolume + activityVolume;
@@ -673,20 +722,23 @@ const completedSetHasHigherLoadWithLowerVolume = (
     previousSet.status !== "Done" ||
     currentReps <= 0 ||
     previousReps <= 0 ||
-    !currentSet.weight ||
-    !previousSet.weight
+    (!currentSet.weight && !currentSet.bodyLoad) ||
+    (!previousSet.weight && !previousSet.bodyLoad)
   ) {
     return false;
   }
 
-  const currentWeightLbs =
-    currentSet.weight.unit === "kg"
-      ? kilogramsToPounds(currentSet.weight.value)
-      : currentSet.weight.value;
-  const previousWeightLbs =
-    previousSet.weight.unit === "kg"
-      ? kilogramsToPounds(previousSet.weight.value)
-      : previousSet.weight.value;
+  // Per rep, body weight included; less assistance is a higher load.
+  const currentWeightLbs = repLoadLbs(
+    currentSet.weight,
+    1,
+    currentSet.bodyLoad,
+  );
+  const previousWeightLbs = repLoadLbs(
+    previousSet.weight,
+    1,
+    previousSet.bodyLoad,
+  );
 
   return (
     currentWeightLbs > previousWeightLbs &&
@@ -700,24 +752,14 @@ const plannedMainSetVolumeLbs = (
   mainSet: MainSet,
   exercise?: Exercise,
 ) => {
-  const weight =
-    activity.load.type === "PERCENT" && (exercise?.oneRepMax?.value ?? 0) > 0
-      ? {
-          value: round5(
-            (exercise?.oneRepMax?.value ?? 0) * activity.load.value,
-          ),
-          unit: exercise?.oneRepMax?.unit ?? ("lbs" as const),
-        }
-      : mainSet.weight;
-  const weightLbs = weight
-    ? weight.unit === "kg"
-      ? kilogramsToPounds(weight.value)
-      : weight.value
-    : 0;
+  const weight = plansFromPercent(activity, exercise)
+    ? percentLoadWeight(activity, exercise)
+    : mainSet.weight;
   const weightMultiplier = exercise?.loadKind === "WEIGHT_PAIR" ? 2 : 1;
 
   return (
-    plannedRepsFromTemplateActivity(activity) * weightLbs * weightMultiplier
+    plannedRepsFromTemplateActivity(activity) *
+    repLoadLbs(weight, weightMultiplier, mainSet.bodyLoad)
   );
 };
 
@@ -905,11 +947,7 @@ export const buildProgramInsights = (
         completedSets.forEach((workoutSet) => {
           const reps = workoutSet.actualReps ?? 0;
           const weight = workoutSet.weight;
-          const weightLbs = weight
-            ? weight.unit === "kg"
-              ? kilogramsToPounds(weight.value)
-              : weight.value
-            : 0;
+          const weightLbs = countedLbs(weight);
 
           metrics.sets += 1;
           metrics.reps += reps;
@@ -927,11 +965,7 @@ export const buildProgramInsights = (
               workoutSet,
               exercise.oneRepMax,
             );
-          const weightLbs = weight
-            ? weight.unit === "kg"
-              ? kilogramsToPounds(weight.value)
-              : weight.value
-            : 0;
+          const weightLbs = countedLbs(weight);
 
           metrics.pending.sets += 1;
           metrics.pending.reps += reps;

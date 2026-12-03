@@ -31,6 +31,8 @@ describe("exercise catalog", () => {
           name: "Preset",
           loadKind: "BARBELL",
           primaryMuscles: ["quads", "quads"],
+          bodyweightPercent: null,
+          assisted: false,
         },
       ]);
     } finally {

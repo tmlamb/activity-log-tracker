@@ -155,6 +155,8 @@ export function convertWorkoutHistory(
             actual_reps: set.actualReps,
             weight_value: set.weight?.value ?? null,
             weight_unit: set.weight?.unit ?? null,
+            body_load_value: null,
+            body_load_unit: null,
             start_ms: set.start,
             end_ms: set.end,
           });

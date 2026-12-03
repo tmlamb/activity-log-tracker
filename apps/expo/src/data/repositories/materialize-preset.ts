@@ -12,8 +12,10 @@ export function materializeExercisePreset(
   const preset = transaction.getFirstSync<{
     name: string;
     loadKind: "BARBELL" | "WEIGHT_PAIR" | "SINGLE_WEIGHT" | null;
+    bodyweightPercent: number | null;
+    assisted: number;
   }>(
-    "SELECT name, load_kind AS loadKind FROM exercise_presets WHERE id = ?",
+    "SELECT name, load_kind AS loadKind, bodyweight_percent AS bodyweightPercent, assisted FROM exercise_presets WHERE id = ?",
     presetId,
   );
   if (!preset)
@@ -51,6 +53,8 @@ export function materializeExercisePreset(
     oneRepMax: null,
     primaryMuscles: labels.map(({ name }) => name),
     notes: null,
+    bodyweightPercent: preset.bodyweightPercent,
+    assisted: preset.assisted === 1,
   });
   return { id: newId, created: true };
 }

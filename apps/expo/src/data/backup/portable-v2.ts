@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The version new backups are written with. */
-export const PORTABLE_BACKUP_VERSION = 5;
+export const PORTABLE_BACKUP_VERSION = 6;
 
 /** Frozen portable model. Timestamps are epoch milliseconds, never Date objects. */
 const id = z.string().refine((value) => value.trim().length > 0);
@@ -20,9 +20,17 @@ const workoutSet = z.object({
   feedback: z.enum(["Easy", "Neutral", "Hard"]),
   actualReps: numeric.nullable(),
   weight,
+  /**
+   * Version 6 added bodyweight exercises: the weight a set moved from the
+   * user's body weight, on top of `weight`. Older backups have none. Older
+   * apps reject version 6 rather than drop it.
+   */
+  bodyLoad: weight.default(null),
   startMs: timestamp,
   endMs: timestamp,
 });
+/** The share of body weight an exercise moves, as a fraction (version 6). */
+const bodyweightPercent = numeric.gt(0).max(1).nullable();
 const activityFields = {
   id,
   exerciseId: id.nullable(),
@@ -73,12 +81,18 @@ const exercise = z.object({
   notes: z.string().nullable(),
   deleted: z.boolean(),
   primaryMuscles: z.array(z.string()),
+  /** Absent before version 6, where a restore fills it in by name. */
+  bodyweightPercent: bodyweightPercent.optional(),
+  /** The weight of its sets is assistance, stored negative (version 6). */
+  assisted: z.boolean().optional(),
 });
 const preset = z.object({
   id,
   name: z.string(),
   loadKind,
   primaryMuscles: z.array(z.string()),
+  bodyweightPercent: bodyweightPercent.optional(),
+  assisted: z.boolean().optional(),
 });
 export const portableBackupV2Schema = z.object({
   format: z.literal("activity-log-tracker-backup"),
@@ -86,6 +100,7 @@ export const portableBackupV2Schema = z.object({
     z.literal(2),
     z.literal(3),
     z.literal(4),
+    z.literal(5),
     z.literal(PORTABLE_BACKUP_VERSION),
   ]),
   createdAtMs: validTimestamp,

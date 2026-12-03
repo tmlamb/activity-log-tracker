@@ -2,6 +2,10 @@ import { normalizeExerciseName } from "@activity-log/ui/utils";
 
 import type { prepareLegacyConversion } from "../legacy/conversion";
 import type { PortableDataV2 } from "./portable-v2";
+import {
+  defaultAssisted,
+  defaultBodyweightPercent,
+} from "../legacy/exercise-defaults";
 import { SET_KINDS, setField } from "../repositories/session-detail";
 import { parsePortableBackupV2 } from "./portable-v2";
 
@@ -140,6 +144,15 @@ function toRows(data: PortableDataV2): PreparedRows {
       one_rep_max_unit: item.oneRepMax?.unit ?? null,
       notes: item.notes,
       deleted: Number(item.deleted),
+      bodyweight_percent:
+        item.bodyweightPercent !== undefined
+          ? item.bodyweightPercent
+          : item.deleted
+            ? null
+            : defaultBodyweightPercent(item.name),
+      assisted: Number(
+        item.assisted ?? (!item.deleted && defaultAssisted(item.name)),
+      ),
     });
     item.primaryMuscles.forEach((name, index) =>
       settings.exerciseMuscles.push({
@@ -155,6 +168,11 @@ function toRows(data: PortableDataV2): PreparedRows {
       name: item.name,
       position,
       load_kind: item.loadKind,
+      bodyweight_percent:
+        item.bodyweightPercent !== undefined
+          ? item.bodyweightPercent
+          : defaultBodyweightPercent(item.name),
+      assisted: Number(item.assisted ?? defaultAssisted(item.name)),
     });
     item.primaryMuscles.forEach((name, index) =>
       settings.presetMuscles.push({
@@ -219,6 +237,8 @@ function toRows(data: PortableDataV2): PreparedRows {
               actual_reps: set.actualReps,
               weight_value: set.weight?.value ?? null,
               weight_unit: set.weight?.unit ?? null,
+              body_load_value: set.bodyLoad?.value ?? null,
+              body_load_unit: set.bodyLoad?.unit ?? null,
               start_ms: set.startMs,
               end_ms: set.endMs,
             }),

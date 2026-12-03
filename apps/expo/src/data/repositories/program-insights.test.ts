@@ -127,7 +127,7 @@ describe("program insights projection", () => {
       };
       const facts = readProgramInsightFacts(reader, "p");
       if (!facts) throw new Error("Missing program");
-      expect(calls()).toBe(6);
+      expect(calls()).toBe(7);
       expect(facts.completed).toHaveLength(1);
       expect(facts.sets).toHaveLength(2);
       const actual = buildProgramInsightProjection(facts, now.getTime());

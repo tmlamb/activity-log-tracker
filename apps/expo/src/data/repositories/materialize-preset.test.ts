@@ -10,7 +10,7 @@ function setup() {
     INSERT INTO barbells VALUES ('light',0,25,'lbs'), ('heavy',1,45,'lbs');
     INSERT INTO muscle_labels VALUES (1,'Chest','chest'), (2,'Back','back');
     INSERT INTO muscle_catalog VALUES (0,1);
-    INSERT INTO exercise_presets VALUES ('preset','Bench Press',0,'BARBELL');
+    INSERT INTO exercise_presets VALUES ('preset','Bench Press',0,'BARBELL',NULL,0);
     INSERT INTO preset_muscles VALUES ('preset',0,1), ('preset',1,2);`);
 }
 

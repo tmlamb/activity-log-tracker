@@ -22,6 +22,8 @@ interface ExerciseListItem {
   loadKind?: Exercise["loadKind"];
   primaryMuscles?: string[];
   deleted?: boolean;
+  bodyweightPercent?: number;
+  assisted?: boolean;
 }
 interface ExerciseSection {
   key: "used" | "available";
@@ -34,10 +36,12 @@ export default function ExerciseSettingsScreen() {
   return (
     <ExerciseSettingsContent
       availableExercises={library.presets.map(
-        ({ name, loadKind, primaryMuscles }) => ({
+        ({ name, loadKind, primaryMuscles, bodyweightPercent, assisted }) => ({
           name,
           loadKind: loadKind ?? undefined,
           primaryMuscles,
+          bodyweightPercent: bodyweightPercent ?? undefined,
+          assisted,
         }),
       )}
       storedExercises={library.saved.map(
@@ -172,7 +176,7 @@ function ExerciseSettingsContent({
               href={
                 item.exerciseId
                   ? `/(public)/(app)/exercise/form?exerciseId=${encodeURIComponent(item.exerciseId)}`
-                  : `/(public)/(app)/exercise/form?name=${encodeURIComponent(item.name)}${item.loadKind ? `&loadKind=${item.loadKind}` : "&unknownLoadKind=1"}${item.primaryMuscles?.length ? `&primaryMuscles=${encodeURIComponent(JSON.stringify(item.primaryMuscles))}` : ""}`
+                  : `/(public)/(app)/exercise/form?name=${encodeURIComponent(item.name)}${item.loadKind ? `&loadKind=${item.loadKind}` : "&unknownLoadKind=1"}${item.primaryMuscles?.length ? `&primaryMuscles=${encodeURIComponent(JSON.stringify(item.primaryMuscles))}` : ""}${item.bodyweightPercent ? `&bodyweightPercent=${item.bodyweightPercent}` : ""}${item.assisted ? "&assisted=1" : ""}`
               }
               asChild
             >

@@ -26,6 +26,7 @@ import { twMerge } from "tailwind-merge";
 import { v4 as uuidv4 } from "uuid";
 
 import { PrimaryCardAction, SelectableCardRow } from "~/components/CardRow";
+import { CollapsibleSwitch, SwitchCard } from "~/components/collapsible-switch";
 import ConfirmButton from "~/components/ConfirmButton";
 import { useHeaderButtonProps } from "~/components/header-toolbar";
 import MissingDataRedirect from "~/components/MissingDataRedirect";
@@ -46,6 +47,7 @@ import {
   useExerciseUsage,
   useMuscleCatalog,
 } from "~/data/queries";
+import { useBodyWeightAvailability } from "~/hooks/use-body-weight-availability";
 import useRouter from "~/hooks/use-router";
 import useUnsavedChangesWarning from "~/hooks/use-unsaved-changes-warning";
 
@@ -66,6 +68,12 @@ const inferLoadKindFromName = (
 
 const isLoadKind = (value?: string): value is Exercise["loadKind"] =>
   value === "BARBELL" || value === "WEIGHT_PAIR" || value === "SINGLE_WEIGHT";
+
+/** A preset's share of body weight from its link, as a fraction. */
+const parseBodyweightPercent = (value?: string) => {
+  const percent = Number(value);
+  return value && percent > 0 && percent <= 1 ? percent : undefined;
+};
 
 const parsePresetMuscles = (value?: string) => {
   try {
@@ -89,6 +97,8 @@ function sqliteExerciseInput(data: Exercise): ExerciseInput {
     oneRepMax: data.oneRepMax ?? null,
     primaryMuscles: data.primaryMuscles ?? [],
     notes: data.notes?.trim() ? data.notes : null,
+    bodyweightPercent: data.bodyweightPercent ?? null,
+    assisted: data.assisted ?? false,
   };
 }
 
@@ -102,6 +112,8 @@ function onlyPruned(base: EditorExercise, current: EditorExercise) {
     base.loadKind === current.loadKind &&
     base.notes === current.notes &&
     base.deleted === current.deleted &&
+    base.bodyweightPercent === current.bodyweightPercent &&
+    base.assisted === current.assisted &&
     _.isEqual(base.oneRepMax, current.oneRepMax) &&
     (current.barbellId === undefined || current.barbellId === base.barbellId) &&
     (current.primaryMuscles ?? []).every((muscle) =>
@@ -125,6 +137,8 @@ export default function ExerciseFormScreen() {
     primaryMuscles: item.primaryMuscles,
     notes: item.notes ?? undefined,
     deleted: item.deleted,
+    bodyweightPercent: item.bodyweightPercent ?? undefined,
+    assisted: item.assisted,
     revision: item.revision,
   }));
   const exercise = rows.find((item) => item.exerciseId === exerciseId);
@@ -187,11 +201,15 @@ function ExerciseEditor({
     name: presetName,
     loadKind: presetLoadKind,
     primaryMuscles: presetPrimaryMuscles,
+    bodyweightPercent: presetBodyweightPercent,
+    assisted: presetAssisted,
     unknownLoadKind,
   } = useLocalSearchParams<{
     name?: string;
     loadKind?: string;
     primaryMuscles?: string;
+    bodyweightPercent?: string;
+    assisted?: string;
     unknownLoadKind?: string;
   }>();
   const router = useRouter();
@@ -227,6 +245,22 @@ function ExerciseEditor({
       : "",
   );
 
+  const defaultBodyweightPercent = exercise
+    ? exercise.bodyweightPercent
+    : parseBodyweightPercent(presetBodyweightPercent);
+  // Shown and typed as a percentage; kept as a fraction.
+  const [bodyweightInput, setBodyweightInput] = useState(
+    defaultBodyweightPercent === undefined
+      ? ""
+      : String(_.round(defaultBodyweightPercent * 100, 2)),
+  );
+
+  // Whether the exercise moves body weight. Off, it has no share of it and
+  // can't be assisted; the fields for those are shown only while it is on.
+  const [bodyweight, setBodyweight] = useState(
+    defaultBodyweightPercent !== undefined,
+  );
+
   const {
     control,
     handleSubmit,
@@ -243,8 +277,22 @@ function ExerciseEditor({
         exercise?.primaryMuscles ?? parsePresetMuscles(presetPrimaryMuscles)
       ).filter((muscleGroup) => muscleGroups.includes(muscleGroup)),
       notes: exercise?.notes ?? undefined,
+      bodyweightPercent: defaultBodyweightPercent,
+      assisted: exercise
+        ? (exercise.assisted ?? false)
+        : presetAssisted === "1",
     },
   });
+  const bodyWeight = useBodyWeightAvailability();
+  const changeBodyweight = (enabled: boolean) => {
+    setBodyweight(enabled);
+    // Starts at all of it, as for pull-ups and dips.
+    setBodyweightInput(enabled ? "100" : "");
+    setValue("bodyweightPercent", enabled ? 1 : undefined, {
+      shouldDirty: true,
+    });
+    if (!enabled) setValue("assisted", false, { shouldDirty: true });
+  };
   const { leaveWithoutWarning, hasLeft } = useUnsavedChangesWarning(isDirty);
   const selectedLoadKind = useWatch({ control, name: "loadKind" });
   const selectedBarbellId = useWatch({ control, name: "barbellId" });
@@ -339,6 +387,8 @@ function ExerciseEditor({
         primaryMuscles: data.primaryMuscles,
         notes,
         deleted: exercise?.deleted,
+        bodyweightPercent: bodyweight ? data.bodyweightPercent : undefined,
+        assisted: bodyweight && data.assisted,
       });
       leaveWithoutWarning(() => router.back());
     } catch (error) {
@@ -545,6 +595,101 @@ function ExerciseEditor({
           layout={LinearTransition}
           className="gap-10"
         >
+          <CollapsibleSwitch
+            label="Body Weight Exercise"
+            accessibilityLabel="Body weight exercise"
+            accessibilityHint="Counts a share of your body weight in each set"
+            value={bodyweight}
+            onValueChange={changeBodyweight}
+            testID="exercise-bodyweight-toggle"
+            cardVariants={["square"]}
+            // One stack with the cards it reveals; a card of its own otherwise.
+            stack={{ index: 0, size: bodyweight ? 3 : 1 }}
+          >
+            <View>
+              <Controller
+                name="assisted"
+                control={control}
+                render={({ field: { onChange, value = false } }) => (
+                  <SwitchCard
+                    label="Assisted"
+                    accessibilityLabel="Assisted exercise"
+                    accessibilityHint="Treats the weight of each set as assistance"
+                    value={value}
+                    onValueChange={onChange}
+                    testID="exercise-assisted-toggle"
+                    cardVariants={["square"]}
+                    stack={{ index: 1, size: 3 }}
+                  />
+                )}
+              />
+              <Controller
+                name="bodyweightPercent"
+                control={control}
+                rules={{
+                  // The field stays mounted while the switch is off.
+                  validate: (value) =>
+                    !bodyweight ||
+                    (value !== undefined && value > 0 && value <= 1) ||
+                    "Enter 1 to 100",
+                }}
+                render={({
+                  field: { onChange, onBlur },
+                  fieldState: { error },
+                }) => (
+                  <TextInputThemed
+                    label="Body Weight (%)"
+                    onChangeText={(text) => {
+                      const percent = decimalTextToNumber(text);
+                      setBodyweightInput(text);
+                      onChange(percent ? percent / 100 : undefined);
+                    }}
+                    onBlur={() => {
+                      const percent = decimalTextToNumber(bodyweightInput);
+                      setBodyweightInput(percent ? String(percent) : "");
+                      onBlur();
+                    }}
+                    value={bodyweightInput}
+                    placeholder="0"
+                    maxLength={5}
+                    keyboardType="decimal-pad"
+                    numeric
+                    decimalPlaces={1}
+                    error={error?.message}
+                    accessibilityLabel="Percent of your body weight this exercise moves"
+                    cardVariants={["square"]}
+                    stack={{ index: 2, size: 3 }}
+                  />
+                )}
+              />
+              <HelperText placement="formInset" className="pt-2">
+                The share of your body weight each rep moves. About 100 for
+                pull-ups and dips, 65 for push-ups.
+                {bodyWeight === "unavailable" && (
+                  <>
+                    {" "}
+                    <Text className="text-warning">
+                      Unavailable: To use setup
+                    </Text>{" "}
+                    <InlineLink
+                      accessibilityLabel="Open Apple Health settings"
+                      // Over this modal it opens as a sheet, which needs a Done.
+                      onPress={() =>
+                        router.push({
+                          pathname: "/(public)/(app)/health",
+                          params: { presented: "modal" },
+                        })
+                      }
+                    >
+                      Apple Health
+                    </InlineLink>
+                  </>
+                )}
+                {bodyWeight === "unsupported" &&
+                  " Not counted on this device, which has no Apple Health."}
+              </HelperText>
+            </View>
+          </CollapsibleSwitch>
           <View>
             <EditableSectionHeading
               title="Primary Muscles"
@@ -642,6 +787,28 @@ function ExerciseEditor({
         </Animated.View>
       </KeyboardAwareScrollView>
     </>
+  );
+}
+
+/** A link within a sentence of helper text. */
+function InlineLink({
+  accessibilityLabel,
+  onPress,
+  children,
+}: {
+  accessibilityLabel: string;
+  onPress: () => void;
+  children: string;
+}) {
+  return (
+    <Text
+      className="text-primary"
+      accessibilityRole="link"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+    >
+      {children}
+    </Text>
   );
 }
 

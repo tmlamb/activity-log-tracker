@@ -20,6 +20,8 @@ const exercise: ExerciseInput = {
   oneRepMax: { value: 100, unit: "kg" },
   primaryMuscles: ["Chest", "Triceps"],
   notes: "Notes",
+  bodyweightPercent: null,
+  assisted: false,
 };
 
 function setup() {
@@ -39,6 +41,8 @@ describe("saved exercises", () => {
         oneRepMax: { value: 100, unit: "kg" },
         primaryMuscles: ["Chest", "Triceps"],
         notes: "Notes",
+        bodyweightPercent: null,
+        assisted: false,
         deleted: false,
         revision: 0,
       };

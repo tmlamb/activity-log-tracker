@@ -123,14 +123,16 @@ function SetEditor({
     useState(isKeyboardVisible);
   const initialWeight =
     context.set.weightValue !== null &&
-    (context.set.weightValue > 0 || context.set.status === "Done")
+    (context.set.weightValue !== 0 || context.set.status === "Done")
       ? {
           value: context.set.weightValue,
           unit: context.set.weightUnit ?? "lbs",
         }
       : context.targetWeight;
   const [weightInput, setWeightInput] = useState(
-    initialWeight && initialWeight.value > 0 ? String(initialWeight.value) : "",
+    initialWeight && initialWeight.value !== 0
+      ? String(Math.abs(initialWeight.value))
+      : "",
   );
   const [repsInput, setRepsInput] = useState(
     context.set.actualReps && context.set.actualReps > 0
@@ -153,7 +155,9 @@ function SetEditor({
   // exercise form this screen links to. Keep an untouched weight on target.
   const { targetWeight } = context;
   const targetInput =
-    targetWeight && targetWeight.value > 0 ? String(targetWeight.value) : "";
+    targetWeight && targetWeight.value !== 0
+      ? String(Math.abs(targetWeight.value))
+      : "";
   const targetUnit = targetWeight?.unit;
   const [seenTarget, setSeenTarget] = useState({
     input: targetInput,
@@ -163,13 +167,19 @@ function SetEditor({
     setSeenTarget({ input: targetInput, unit: targetUnit });
     if (
       context.set.status !== "Done" &&
-      !((context.set.weightValue ?? 0) > 0) &&
+      (context.set.weightValue ?? 0) === 0 &&
       weightInput === seenTarget.input
     ) {
       setWeightInput(targetInput);
       if (targetUnit) setUnit(targetUnit);
     }
   }
+  // On an assisted exercise the weight is help, such as an assist machine's.
+  // It is entered as an amount and recorded negative, so that it takes from
+  // what the set moved.
+  const assisted = context.exercise?.assisted ?? false;
+  const recordedWeight = (amount: number | null) =>
+    amount === null ? null : assisted ? -Math.abs(amount) : Math.abs(amount);
   const [advancedCollapsed, setAdvancedCollapsed] = useState(true);
   const leavingRef = useRef(false);
   const validateInputs = (before = "leaving this set") => {
@@ -308,7 +318,7 @@ function SetEditor({
     try {
       validateInputs("continuing");
       const reps = parseInput(repsInput) ?? null;
-      const weight = parseInput(weightInput) ?? null;
+      const weight = recordedWeight(parseInput(weightInput) ?? null);
       const measurements = {
         actualReps: reps,
         weight: weight === null ? null : { value: weight, unit: unit },
@@ -338,6 +348,13 @@ function SetEditor({
     } catch (error) {
       errorAlert(error);
     }
+  };
+  const changeWeight = (text: string) => {
+    setWeightInput(text);
+    const parsed = parseInput(text);
+    if (parsed === undefined) return;
+    const value = recordedWeight(parsed);
+    savePatch({ weight: value === null ? null : { value, unit: unit } });
   };
   const displayWeight = parseInput(weightInput);
   const barbell = equipment.barbells.find(
@@ -497,6 +514,7 @@ function SetEditor({
               />
             )}
             {context.activity.loadType === "PERCENT" &&
+              !assisted &&
               (!context.exercise?.oneRepMax ||
                 context.exercise.oneRepMax.value <= 0) && (
                 <Text
@@ -516,9 +534,11 @@ function SetEditor({
               <TextInputThemed
                 stack={{ index: 0, size: 3 }}
                 label={
-                  context.exercise?.loadKind === "WEIGHT_PAIR"
-                    ? `Weight Each (${unit})`
-                    : `Weight (${unit})`
+                  assisted
+                    ? `Assisted Weight (${unit})`
+                    : context.exercise?.loadKind === "WEIGHT_PAIR"
+                      ? `Weight Each (${unit})`
+                      : `Weight (${unit})`
                 }
                 value={weightInput}
                 keyboardType="decimal-pad"
@@ -527,15 +547,7 @@ function SetEditor({
                 maxLength={7}
                 placeholder="0"
                 selectTextOnFocus
-                onChangeText={(text) => {
-                  setWeightInput(text);
-                  const value = parseInput(text);
-                  if (value !== undefined) {
-                    savePatch({
-                      weight: value === null ? null : { value, unit: unit },
-                    });
-                  }
-                }}
+                onChangeText={changeWeight}
               />
               <TextInputThemed
                 stack={{ index: 1, size: 3 }}
@@ -624,6 +636,7 @@ function SetEditor({
             {displayWeight !== null &&
               displayWeight !== undefined &&
               displayWeight > 0 &&
+              !assisted &&
               context.exercise?.loadKind === "BARBELL" &&
               barbell?.unit === unit && (
                 <PlateChart
@@ -643,6 +656,7 @@ function SetEditor({
             {displayWeight !== null &&
               displayWeight !== undefined &&
               displayWeight > 0 &&
+              !assisted &&
               context.exercise?.loadKind === "WEIGHT_PAIR" && (
                 <DumbbellChart
                   className="mx-5"
@@ -653,6 +667,7 @@ function SetEditor({
             {displayWeight !== null &&
               displayWeight !== undefined &&
               displayWeight > 0 &&
+              !assisted &&
               context.exercise?.loadKind === "SINGLE_WEIGHT" && (
                 <SingleWeightChart
                   className="mx-5"

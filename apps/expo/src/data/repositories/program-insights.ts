@@ -18,6 +18,8 @@ export interface InsightSetFact {
   exerciseId: string | null;
   exerciseName: string | null;
   loadKind: "BARBELL" | "WEIGHT_PAIR" | "SINGLE_WEIGHT" | null;
+  /** Its weight is assistance, which a one rep max can't plan. */
+  assisted: number | null;
   maxValue: number | null;
   maxUnit: "lbs" | "kg" | null;
   plannedReps: number | null;
@@ -31,8 +33,8 @@ export interface InsightSetFact {
   weightUnit: "lbs" | "kg" | null;
 }
 /**
- * Completed main or drop sets with the same session, exercise, kind and
- * weight, summed.
+ * Completed main or drop sets with the same session, exercise, kind, weight
+ * and body load, summed.
  */
 export interface InsightCompletedGroup {
   sessionId: string;
@@ -46,6 +48,13 @@ export interface InsightCompletedGroup {
   reps: number;
   hardSets: number;
   easySets: number;
+  /** What each of the sets moved from body weight, in pounds, if recorded. */
+  bodyLoadLbs: number | null;
+}
+/** The latest body load recorded for a bodyweight exercise, in pounds. */
+export interface InsightBodyLoad {
+  exerciseId: string;
+  lbs: number | null;
 }
 /**
  * One set of an activity with planned drop sets, in performing order: what a
@@ -72,7 +81,13 @@ export interface ProgramInsightFacts {
   /** Every set of the activities whose drop sets are still to be performed. */
   dropBasis: InsightDropBasis[];
   muscles: InsightMuscle[];
+  /** What a set still to be performed is expected to move from body weight. */
+  bodyLoads: InsightBodyLoad[];
 }
+
+/** A set `w`'s recorded body load in pounds, or NULL. */
+const BODY_LOAD_LBS_SQL = `CASE w.body_load_unit WHEN 'kg' THEN w.body_load_value * 2.2046226218
+  ELSE w.body_load_value END`;
 
 /** Read the facts program insights are computed from. */
 export function readProgramInsightFacts(
@@ -92,17 +107,19 @@ export function readProgramInsightFacts(
     `SELECT a.session_id AS sessionId, w.kind, a.exercise_id AS exerciseId, e.name AS exerciseName,
        e.load_kind AS loadKind, w.weight_value AS weightValue, w.weight_unit AS weightUnit,
        COUNT(*) AS sets, SUM(w.actual_reps) AS reps,
-       SUM(w.feedback = 'Hard') AS hardSets, SUM(w.feedback = 'Easy') AS easySets
+       SUM(w.feedback = 'Hard') AS hardSets, SUM(w.feedback = 'Easy') AS easySets,
+       ${BODY_LOAD_LBS_SQL} AS bodyLoadLbs
      FROM activities a
      JOIN workout_sets w ON w.program_id = a.program_id AND w.session_id = a.session_id AND w.activity_id = a.id AND w.kind IN ('Main', 'Drop')
      LEFT JOIN exercises e ON e.id = a.exercise_id
      WHERE a.program_id = ? AND w.status = 'Done' AND w.actual_reps > 0
-     GROUP BY a.session_id, a.exercise_id, w.kind, w.weight_unit, w.weight_value`,
+     GROUP BY a.session_id, a.exercise_id, w.kind, w.weight_unit, w.weight_value,
+       w.body_load_unit, w.body_load_value`,
     programId,
   );
   const sets = reader.getAllSync<InsightSetFact>(
     `SELECT s.id AS sessionId, a.id AS activityId, w.kind, w.position, a.exercise_id AS exerciseId,
-       e.name AS exerciseName, e.load_kind AS loadKind, e.one_rep_max_value AS maxValue,
+       e.name AS exerciseName, e.load_kind AS loadKind, e.assisted, e.one_rep_max_value AS maxValue,
        e.one_rep_max_unit AS maxUnit, a.reps AS plannedReps, a.load_type AS loadType,
        a.load_value AS loadValue, a.drop_percent AS dropPercent, w.status, w.feedback, w.actual_reps AS actualReps,
        w.weight_value AS weightValue, w.weight_unit AS weightUnit
@@ -133,6 +150,18 @@ export function readProgramInsightFacts(
      ORDER BY m.exercise_id, m.position`,
     programId,
   );
+  const bodyLoads = reader.getAllSync<InsightBodyLoad>(
+    `SELECT e.id AS exerciseId,
+       (SELECT ${BODY_LOAD_LBS_SQL} FROM activities used
+         JOIN workout_sets w ON w.program_id = used.program_id
+           AND w.session_id = used.session_id AND w.activity_id = used.id
+         WHERE used.exercise_id = e.id AND w.body_load_value IS NOT NULL
+         ORDER BY COALESCE(w.end_ms, w.start_ms, 0) DESC LIMIT 1) AS lbs
+     FROM exercises e
+     WHERE e.bodyweight_percent IS NOT NULL
+       AND EXISTS (SELECT 1 FROM activities a WHERE a.exercise_id = e.id AND a.program_id = ?)`,
+    programId,
+  );
   return {
     programName: program.name,
     sessions,
@@ -140,5 +169,6 @@ export function readProgramInsightFacts(
     sets,
     dropBasis,
     muscles,
+    bodyLoads,
   };
 }

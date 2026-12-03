@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 
+import type { Db } from "./database/db";
 import type { SavedExercise } from "./repositories/exercises";
 import type { SetReference } from "./repositories/sets";
 import { calculateDeloadCandidate } from "./domain/deload-candidate";
@@ -15,6 +16,7 @@ import {
   isExerciseUsed,
   listSavedExercises,
 } from "./repositories/exercises";
+import { getHealthSyncSinceMs } from "./repositories/health-workouts";
 import { readProgramInsightFacts } from "./repositories/program-insights";
 import {
   getProgramHeader,
@@ -204,4 +206,11 @@ export function useExerciseUsage(id: string | undefined) {
   return useRead(
     useCallback((db) => (id ? isExerciseUsed(db, id) : false), [id]),
   );
+}
+
+const readHealthConnected = (db: Db) => getHealthSyncSinceMs(db) !== null;
+
+/** Whether the user has been asked to let the app use the health store. */
+export function useHealthConnected() {
+  return useRead(readHealthConnected);
 }

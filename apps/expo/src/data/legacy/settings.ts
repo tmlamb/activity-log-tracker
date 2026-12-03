@@ -9,6 +9,8 @@ import type { LegacyEnvelope } from "./envelope";
 import {
   createDefaultExercises,
   createDefaultMuscleGroups,
+  defaultAssisted,
+  defaultBodyweightPercent,
 } from "./exercise-defaults";
 import { withIds } from "./identity";
 import { list, loadKind, measurement, text, unit, weight } from "./scalars";
@@ -189,6 +191,11 @@ export function convertSettings(
         one_rep_max_unit: item.oneRepMax?.unit ?? null,
         notes: item.notes,
         deleted: Number(item.deleted),
+        // The retired stores predate bodyweight exercises.
+        bodyweight_percent: item.deleted
+          ? null
+          : defaultBodyweightPercent(name),
+        assisted: Number(!item.deleted && defaultAssisted(name)),
       });
     },
   );
@@ -206,6 +213,9 @@ export function convertSettings(
         name: item.name ?? `Recovered preset ${id}`,
         position,
         load_kind: item.loadKind,
+        bodyweight_percent:
+          item.name === null ? null : defaultBodyweightPercent(item.name),
+        assisted: Number(item.name !== null && defaultAssisted(item.name)),
       });
       item.primaryMuscles.forEach((muscle, index) =>
         settings.presetMuscles.push({

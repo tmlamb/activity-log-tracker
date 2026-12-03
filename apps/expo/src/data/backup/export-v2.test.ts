@@ -39,7 +39,7 @@ describe("portable backup v2 export", () => {
         INSERT INTO plates VALUES ('1',0,2.5,'kg',3);
         INSERT INTO exercises(id,name,normalized_name,position,load_kind,barbell_id,one_rep_max_value,one_rep_max_unit,notes,deleted)
           VALUES ('e','Deleted','deleted',0,'BARBELL','1',50,'kg','notes',1);
-        INSERT INTO exercise_presets VALUES ('custom','Custom preset',0,'SINGLE_WEIGHT');
+        INSERT INTO exercise_presets VALUES ('custom','Custom preset',0,'SINGLE_WEIGHT',0.5,1);
         INSERT INTO muscle_labels VALUES (1,'Chest','chest'), (2,'Back','back');
         INSERT INTO muscle_catalog VALUES (0,2), (1,1);
         INSERT INTO exercise_muscles VALUES ('e',0,1), ('e',1,2);
@@ -98,6 +98,8 @@ describe("portable backup v2 export", () => {
           notes: "notes",
           deleted: true,
           primaryMuscles: ["Chest", "Back"],
+          bodyweightPercent: null,
+          assisted: false,
         },
       ]);
       expect(data.presets).toEqual([
@@ -106,13 +108,15 @@ describe("portable backup v2 export", () => {
           name: "Custom preset",
           loadKind: "SINGLE_WEIGHT",
           primaryMuscles: ["Back"],
+          bodyweightPercent: 0.5,
+          assisted: true,
         },
       ]);
       expect(data.muscleGroups).toEqual(["Back", "Chest"]);
       const json = serializePortableBackupV2(data, 200);
       expect(parsePortableBackupV2(json)).toEqual({
         format: "activity-log-tracker-backup",
-        version: 5,
+        version: 6,
         createdAtMs: 200,
         data,
       });

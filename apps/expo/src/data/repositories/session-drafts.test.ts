@@ -156,6 +156,64 @@ describe("session drafts", () => {
     }
   });
 
+  it("keeps a set's body load while its activity keeps the exercise", () => {
+    const db = setup();
+    try {
+      db.raw.exec(`
+        INSERT INTO exercises(id, name, normalized_name, position) VALUES ('other', 'Other', 'other', 0);
+        UPDATE workout_sets SET body_load_value = 180, body_load_unit = 'lbs';`);
+      const [activity] = draft.activities;
+      if (!activity?.mainSets[0]) throw new Error("Missing fixture");
+      const same: SessionDraft = {
+        ...draft,
+        activities: [
+          {
+            ...activity,
+            id: "existing",
+            warmupSets: [],
+            mainSets: [
+              {
+                ...activity.mainSets[0],
+                id: "old-set",
+                status: "Done",
+                actualReps: 6,
+              },
+            ],
+          },
+        ],
+      };
+      const bodyLoad = () =>
+        db.raw
+          .prepare(
+            "SELECT actual_reps, body_load_value, body_load_unit FROM workout_sets",
+          )
+          .get();
+      saveSessionDraft(db, "p", "source", 2, same, false, 1000);
+      expect(bodyLoad()).toEqual({
+        actual_reps: 6,
+        body_load_value: 180,
+        body_load_unit: "lbs",
+      });
+      const [kept] = same.activities;
+      if (!kept) throw new Error("Missing fixture");
+      saveSessionDraft(
+        db,
+        "p",
+        "source",
+        3,
+        { ...same, activities: [{ ...kept, exerciseId: "other" }] },
+        false,
+        2000,
+      );
+      expect(bodyLoad()).toMatchObject({
+        body_load_value: null,
+        body_load_unit: null,
+      });
+    } finally {
+      db.raw.close();
+    }
+  });
+
   it("does not replace finalized sets with nonterminal draft sets", () => {
     const db = setup("Done");
     try {

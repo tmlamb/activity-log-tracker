@@ -283,11 +283,44 @@ export function saveSessionDraft(
     sessionId,
   );
   if (!terminal || !hasNonterminalSets) {
+    // The draft carries no body loads (see recordBodyLoads), so rewriting the
+    // sets would drop them. A set keeps its own while its activity keeps the
+    // exercise; the load of a changed exercise is recorded afresh.
+    const bodyLoads = transaction.getAllSync<{
+      activityId: string;
+      setId: string;
+      exerciseId: string | null;
+      value: number;
+      unit: string;
+    }>(
+      `SELECT w.activity_id AS activityId, w.id AS setId, a.exercise_id AS exerciseId,
+         w.body_load_value AS value, w.body_load_unit AS unit
+       FROM workout_sets w JOIN activities a ON a.program_id = w.program_id
+         AND a.session_id = w.session_id AND a.id = w.activity_id
+       WHERE w.program_id = ? AND w.session_id = ? AND w.body_load_value IS NOT NULL`,
+      programId,
+      sessionId,
+    );
     transaction.runSync(
       "DELETE FROM activities WHERE program_id = ? AND session_id = ?",
       programId,
       sessionId,
     );
     insertActivities(transaction, programId, sessionId, draft.activities);
+    for (const load of bodyLoads)
+      transaction.runSync(
+        `UPDATE workout_sets SET body_load_value = ?, body_load_unit = ?
+         WHERE program_id = ? AND session_id = ? AND activity_id = ? AND id = ?
+           AND status = 'Done' AND EXISTS(SELECT 1 FROM activities a
+             WHERE a.program_id = workout_sets.program_id AND a.session_id = workout_sets.session_id
+               AND a.id = workout_sets.activity_id AND a.exercise_id IS ?)`,
+        load.value,
+        load.unit,
+        programId,
+        sessionId,
+        load.activityId,
+        load.setId,
+        load.exerciseId,
+      );
   }
 }

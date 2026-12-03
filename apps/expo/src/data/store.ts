@@ -25,7 +25,8 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void) {
+/** Call `listener` after every committed write, refresh and replacement. */
+export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

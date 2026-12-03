@@ -57,6 +57,8 @@ interface ContextRow {
   barbellId: string | null;
   oneRepMaxValue: number | null;
   oneRepMaxUnit: "lbs" | "kg" | null;
+  bodyweightPercent: number | null;
+  assisted: number | null;
   warmupSetCount: number;
   mainSetCount: number;
   setIndex: number;
@@ -87,6 +89,7 @@ export function getSetExecutionContext(
        a.drop_percent AS dropPercent, e.name AS exerciseName, e.deleted AS exerciseDeleted, e.revision AS exerciseRevision,
        e.load_kind AS loadKind, e.barbell_id AS barbellId,
        e.one_rep_max_value AS oneRepMaxValue, e.one_rep_max_unit AS oneRepMaxUnit,
+       e.bodyweight_percent AS bodyweightPercent, e.assisted,
        -- In a superset the first pending set may belong to another exercise.
        (SELECT pending.activity_id || char(31) || pending.id FROM workout_sets pending
          JOIN activities member ON member.program_id = pending.program_id
@@ -141,6 +144,8 @@ export function getSetExecutionContext(
             row.oneRepMaxValue !== null && row.oneRepMaxUnit !== null
               ? { value: row.oneRepMaxValue, unit: row.oneRepMaxUnit }
               : null,
+          bodyweightPercent: row.bodyweightPercent,
+          assisted: row.assisted === 1,
         }
       : null;
   const activity: SetExecutionContext["activity"] = {
@@ -184,6 +189,38 @@ export function getSetExecutionContext(
           )
           .map((item) => ({ kind: item.kind, weight: weight(item) }))
       : [];
+  const assisted = exercise?.assisted ?? false;
+  const planning = { ...activity, assisted };
+  // An assisted set without a weight of its own starts from the assistance
+  // last recorded for the exercise's sets of its kind in this program.
+  const lastAssistance =
+    assisted && set.kind !== "Drop" && row.exerciseId !== null
+      ? reader.getFirstSync<{ value: number; unit: "lbs" | "kg" }>(
+          `SELECT w.weight_value AS value, w.weight_unit AS unit
+           FROM sessions s JOIN activities a ON a.program_id = s.program_id AND a.session_id = s.id
+           JOIN workout_sets w ON w.program_id = a.program_id AND w.session_id = a.session_id
+             AND w.activity_id = a.id
+           WHERE s.program_id = ? AND a.exercise_id = ? AND w.kind = ?
+             AND w.weight_value IS NOT NULL AND w.status = 'Done'
+           ORDER BY COALESCE(w.end_ms, w.start_ms, s.start_ms, 0) DESC LIMIT 1`,
+          programId,
+          row.exerciseId,
+          set.kind,
+        )
+      : null;
+  const plannedWeight =
+    set.kind === "Drop"
+      ? plannedDropSetWeight(
+          planning,
+          rowSets,
+          row.setIndex,
+          exercise?.oneRepMax ?? null,
+        )
+      : plannedSetWeight(
+          planning,
+          { kind: set.kind, index: row.setIndex, weight: weight(set) },
+          exercise?.oneRepMax ?? null,
+        );
   return {
     reference: { ...reference },
     session: {
@@ -203,21 +240,10 @@ export function getSetExecutionContext(
     set,
     firstMainSet,
     targetWeight:
-      set.kind === "Drop"
-        ? plannedDropSetWeight(
-            activity,
-            rowSets,
-            row.setIndex,
-            exercise?.oneRepMax ?? null,
-          )
-        : plannedSetWeight(
-            activity,
-            { kind: set.kind, index: row.setIndex, weight: weight(set) },
-            exercise?.oneRepMax ?? null,
-          ),
+      plannedWeight ?? (lastAssistance ? { ...lastAssistance } : null),
     mainTargetWeight: firstMainSet
       ? plannedSetWeight(
-          activity,
+          planning,
           { kind: "Main", index: 0, weight: weight(firstMainSet) },
           exercise?.oneRepMax ?? null,
         )

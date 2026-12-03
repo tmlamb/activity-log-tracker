@@ -12,6 +12,10 @@ const env = vi.hoisted(() => ({
   optimize: vi.fn(),
   cleanup: vi.fn(),
   refresh: vi.fn(),
+  healthSync: vi.fn(),
+  health: { available: false, pending: true },
+  unsubscribe: vi.fn(),
+  subscribe: vi.fn((_listener: () => void) => env.unsubscribe),
 }));
 
 vi.mock("react-native", () => ({
@@ -36,10 +40,23 @@ vi.mock("~/data/open-database", () => ({
   optimizeDatabase: env.optimize,
 }));
 vi.mock("~/data/actions", () => ({ cleanupInactiveSessions: env.cleanup }));
+vi.mock("~/data/health-sync-runner", () => ({
+  scheduleHealthSync: env.healthSync,
+}));
 vi.mock("~/data/store", () => ({
   setDatabase: vi.fn(),
   refresh: env.refresh,
+  subscribe: env.subscribe,
+  read: () => env.health.pending,
   useGeneration: () => 1,
+}));
+vi.mock("~/utils/health-store", () => ({
+  healthStore: { isAvailable: () => env.health.available },
+}));
+vi.mock("./health-primer", () => ({
+  default: ({ onDone }: { onDone: () => void }) => (
+    <button data-label="primer" onClick={onDone} />
+  ),
 }));
 vi.mock("./CardRow", () => ({
   PrimaryCardAction: ({ onPress }: { onPress: () => void }) => (
@@ -93,5 +110,45 @@ describe("application data bootstrap", () => {
     expect(env.cleanup).toHaveBeenCalledTimes(2);
     expect(env.refresh).toHaveBeenCalledOnce();
     act(() => renderer?.unmount());
+  });
+
+  it("introduces Apple Health once before showing the app", () => {
+    const render = () => {
+      let renderer: ReturnType<typeof create> | undefined;
+      act(() => {
+        renderer = create(
+          <ApplicationDataBootstrap>
+            <p>Existing screen</p>
+          </ApplicationDataBootstrap>,
+        );
+      });
+      if (!renderer) throw new Error("Renderer not created");
+      return renderer;
+    };
+    env.health.available = true;
+    const first = render();
+    expect(JSON.stringify(first.toJSON())).not.toContain("Existing screen");
+    act(() => {
+      (
+        first.root.findByProps({ "data-label": "primer" }).props as {
+          onClick: () => void;
+        }
+      ).onClick();
+    });
+    expect(JSON.stringify(first.toJSON())).toContain("Existing screen");
+    act(() => first.unmount());
+
+    // Connected or declined: the app opens directly.
+    env.health.pending = false;
+    const later = render();
+    expect(JSON.stringify(later.toJSON())).toContain("Existing screen");
+    act(() => later.unmount());
+
+    // Without a health store there is nothing to introduce.
+    env.health.available = false;
+    env.health.pending = true;
+    const without = render();
+    expect(JSON.stringify(without.toJSON())).toContain("Existing screen");
+    act(() => without.unmount());
   });
 });

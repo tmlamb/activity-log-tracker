@@ -204,6 +204,8 @@ describe("actions", () => {
       oneRepMax: null,
       primaryMuscles: [],
       notes: "new",
+      bodyweightPercent: null,
+      assisted: false,
     };
     expect(() => actions.restoreExercise("old", 0, input)).toThrow(
       "name already exists",

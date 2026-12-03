@@ -3,6 +3,9 @@ import { ACTIVITY_ALTERNATIVES_MIGRATION } from "./activity-alternatives-migrati
 import { ACTIVITY_DROP_PERCENT_MIGRATION } from "./activity-drop-percent-migration";
 import { ACTIVITY_DROP_SETS_MIGRATION } from "./activity-drop-sets-migration";
 import { ACTIVITY_SUPERSETS_MIGRATION } from "./activity-supersets-migration";
+import { ASSISTED_EXERCISES_MIGRATION } from "./assisted-exercises-migration";
+import { BODYWEIGHT_MIGRATION } from "./bodyweight-migration";
+import { HEALTH_WORKOUTS_MIGRATION } from "./health-workouts-migration";
 import { SCHEMA } from "./schema";
 
 /**
@@ -23,6 +26,12 @@ export const MIGRATIONS: readonly string[] = [
   ACTIVITY_DROP_SETS_MIGRATION,
   // 5: a drop percentage of zero (activities.drop_percent >= 0).
   ACTIVITY_DROP_PERCENT_MIGRATION,
+  // 6: saving sessions to Apple Health (device_settings, health_workouts).
+  HEALTH_WORKOUTS_MIGRATION,
+  // 7: bodyweight exercises (bodyweight_percent, workout_sets.body_load_*).
+  BODYWEIGHT_MIGRATION,
+  // 8: assisted exercises (exercises.assisted, exercise_presets.assisted).
+  ASSISTED_EXERCISES_MIGRATION,
 ];
 
 /** Every step in order: the current schema, for tests that build databases. */

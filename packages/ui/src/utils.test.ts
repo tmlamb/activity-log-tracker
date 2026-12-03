@@ -289,6 +289,27 @@ describe("template series deloads", () => {
     ).toBe(incomplete);
   });
 
+  it("counts assistance, a negative weight, as no volume rather than less", () => {
+    const assisted = completedSession(
+      "assisted",
+      1,
+      createActivity([
+        createWorkoutSet("assisted", {
+          status: "Done",
+          actualReps: 10,
+          weight: { value: -50, unit: "lbs" },
+        }),
+        createWorkoutSet("loaded", {
+          status: "Done",
+          actualReps: 10,
+          weight: { value: 100, unit: "lbs" },
+        }),
+      ]),
+    );
+
+    expect(plannedSessionVolumeLbs(assisted, [exercise])).toBe(1000);
+  });
+
   it("projects incomplete sets using metrics from the completed sets", () => {
     const previous = completedSession("previous", 1);
     const current = completedSession(

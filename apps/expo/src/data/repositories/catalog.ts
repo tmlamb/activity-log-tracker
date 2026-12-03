@@ -7,11 +7,16 @@ export interface ExercisePreset {
   name: string;
   loadKind: "BARBELL" | "WEIGHT_PAIR" | "SINGLE_WEIGHT" | null;
   primaryMuscles: string[];
+  /** As for a saved exercise (see ExerciseInput). */
+  bodyweightPercent: number | null;
+  assisted: boolean;
 }
 
 export function listExercisePresets(transaction: Db): ExercisePreset[] {
-  const rows = transaction.getAllSync<Omit<ExercisePreset, "primaryMuscles">>(
-    "SELECT id, name, load_kind AS loadKind FROM exercise_presets ORDER BY position",
+  const rows = transaction.getAllSync<
+    Omit<ExercisePreset, "primaryMuscles" | "assisted"> & { assisted: number }
+  >(
+    "SELECT id, name, load_kind AS loadKind, bodyweight_percent AS bodyweightPercent, assisted FROM exercise_presets ORDER BY position",
   );
   const memberships = transaction.getAllSync<{
     presetId: string;
@@ -28,6 +33,7 @@ export function listExercisePresets(transaction: Db): ExercisePreset[] {
   }
   return rows.map((row) => ({
     ...row,
+    assisted: row.assisted === 1,
     primaryMuscles: byPreset.get(row.id) ?? [],
   }));
 }

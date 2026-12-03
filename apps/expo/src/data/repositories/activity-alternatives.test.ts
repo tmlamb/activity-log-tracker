@@ -104,7 +104,8 @@ describe("activity alternatives", () => {
           )
           .get(),
       ).toEqual({ count: 0 });
-      expect(db.raw.prepare("SELECT * FROM workout_sets").all()).toEqual(
+      // Later steps add columns; what was there is unchanged.
+      expect(db.raw.prepare("SELECT * FROM workout_sets").all()).toMatchObject(
         before.sets,
       );
       expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -307,7 +308,7 @@ describe("activity alternatives", () => {
         ),
       ).toEqual(["a1", "a2"]);
       const backup = serializePortableBackupV2(data, 5);
-      expect(JSON.parse(backup)).toMatchObject({ version: 5 });
+      expect(JSON.parse(backup)).toMatchObject({ version: 6 });
       const restored = createTestDb();
       try {
         transaction(restored, () =>

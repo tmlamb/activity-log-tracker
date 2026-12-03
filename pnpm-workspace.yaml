@@ -38,3 +38,17 @@ peerDependencyRules:
     # Nightly pinned for the RN 0.88 AssetRegistry fix (nativewind/react-native-css#504),
     # which no rc includes yet. Drop this once nativewind ships with a release containing it.
     nativewind>react-native-css: 0.0.0-nightly.2e152c9
+
+minimumReleaseAgeExclude:
+  - "@expo/cli@58.1.23"
+  - "@expo/metro-config@58.0.25"
+  - "@expo/metro-file-map@58.0.8"
+  - "@expo/router-server@58.0.25"
+  - babel-preset-expo@58.0.28
+  - expo-file-system@58.0.16
+  - expo-modules-core@58.2.1
+  - expo-server@58.1.1
+  - expo@58.1.1
+  - "@expo/ui@58.1.0"
+  - expo-router@58.0.34
+  - "@expo/metro-runtime@58.0.18"

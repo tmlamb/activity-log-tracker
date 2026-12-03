@@ -5,12 +5,22 @@ import * as SplashScreen from "expo-splash-screen";
 
 import type { Db } from "~/data/database/db";
 import { cleanupInactiveSessions } from "~/data/actions";
+import { scheduleHealthSync } from "~/data/health-sync-runner";
 import { openDatabase, optimizeDatabase } from "~/data/open-database";
+import { isHealthPrimerPending } from "~/data/repositories/health-workouts";
 import { useSelectionHandoff } from "~/data/selection-handoff";
-import { refresh, setDatabase, useGeneration } from "~/data/store";
+import {
+  read,
+  refresh,
+  setDatabase,
+  subscribe,
+  useGeneration,
+} from "~/data/store";
+import { healthStore } from "~/utils/health-store";
 import { captureException } from "~/utils/posthog";
 import { PrimaryCardAction } from "./CardRow";
 import { Text } from "./font-scale-text";
+import HealthPrimer from "./health-primer";
 import { HelperText } from "./Typography";
 
 const cleanupIntervalMs = 60_000;
@@ -75,9 +85,21 @@ function useForegroundMaintenance() {
 function OpenDatabase({ children }: PropsWithChildren) {
   const generation = useGeneration();
   useForegroundMaintenance();
+  // Any change may add, move or remove a session's workout in the health
+  // store. Resuming refreshes, so it also retries after a failure.
+  useEffect(() => {
+    scheduleHealthSync();
+    return subscribe(scheduleHealthSync);
+  }, []);
   useEffect(() => {
     useSelectionHandoff.getState().clearOtherGenerations(generation);
   }, [generation]);
+  // Before the app is first shown on a device with a health store, introduce
+  // it once; the app follows whether or not the user connects it.
+  const [primer, setPrimer] = useState(
+    () => healthStore.isAvailable() && read(isHealthPrimerPending),
+  );
+  if (primer) return <HealthPrimer onDone={() => setPrimer(false)} />;
   // Replacing the dataset remounts every screen so no stale form state survives.
   return <Fragment key={generation}>{children}</Fragment>;
 }

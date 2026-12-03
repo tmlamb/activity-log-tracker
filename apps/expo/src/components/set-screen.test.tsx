@@ -32,7 +32,14 @@ const edited = vi.hoisted<{
   loadType: "PERCENT" | "RPE";
   weightValue: number | null;
   target: { value: number; unit: "lbs" | "kg" } | null;
-}>(() => ({ notes: null, loadType: "RPE", weightValue: 40, target: null }));
+  assisted: boolean;
+}>(() => ({
+  notes: null,
+  loadType: "RPE",
+  weightValue: 40,
+  target: null,
+  assisted: false,
+}));
 vi.mock("react-native", () => ({
   Alert: { alert: env.alert },
   Keyboard: { dismiss: vi.fn(), addListener: () => ({ remove: vi.fn() }) },
@@ -191,6 +198,8 @@ vi.mock("~/data/queries", () => ({
       loadKind: "SINGLE_WEIGHT",
       barbellId: null,
       oneRepMax: null,
+      bodyweightPercent: null,
+      assisted: edited.assisted,
     },
     set: {
       id: "set",
@@ -366,6 +375,7 @@ beforeEach(() => {
   edited.loadType = "RPE";
   edited.weightValue = 40;
   edited.target = { value: 40, unit: "kg" };
+  edited.assisted = false;
   env.resetSet.mockReset();
   env.patchSet.mockReset();
   env.setExerciseNotes.mockReset();
@@ -641,6 +651,35 @@ describe("set screen interactions", () => {
       expect(value(recorded, "Weight (kg)")).toBe("60");
       act(() => recorded.unmount());
     });
+  });
+
+  it("enters the weight of an assisted exercise as an amount and records it negative", async () => {
+    edited.assisted = true;
+    edited.weightValue = -40;
+    const renderer = render();
+    // Shown as an amount of assistance, not a negative number.
+    expect(
+      (
+        renderer.root.findByProps({ "data-label": "Assisted Weight (kg)" })
+          .props as { value: string }
+      ).value,
+    ).toBe("40");
+    env.input = "45";
+    change(renderer, "Assisted Weight (kg)");
+    expect(env.patchSet).toHaveBeenCalledWith(expect.anything(), {
+      weight: { value: -45, unit: "kg" },
+    });
+    env.input = "8";
+    change(renderer, "Actual Reps");
+    await act(async () => {
+      press(renderer, "Complete Main Set");
+      await Promise.resolve();
+    });
+    expect(env.completeSet).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ weight: { value: -45, unit: "kg" } }),
+    );
+    act(() => renderer.unmount());
   });
 
   it("preserves the original unit when changing a recorded weight", () => {

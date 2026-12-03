@@ -589,6 +589,18 @@ describe("drop set drafts", () => {
         null,
       ),
     ).toEqual(weight(75));
+    // With assistance (a negative weight) a drop set gets more of it.
+    expect(
+      plannedDropSetWeight(
+        rpe,
+        [
+          { kind: "Main", weight: weight(-40) },
+          { kind: "Drop", weight: null },
+        ],
+        0,
+        null,
+      ),
+    ).toEqual(weight(-50));
     expect(
       plannedDropSetWeight(
         rpe,

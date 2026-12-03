@@ -75,6 +75,9 @@ interface Choice {
   name: string;
   loadKind: "BARBELL" | "WEIGHT_PAIR" | "SINGLE_WEIGHT" | null;
   muscles: string[];
+  /** A preset's share of body weight, passed on to the form that adds it. */
+  bodyweightPercent?: number | null;
+  assisted?: boolean;
 }
 interface Section {
   key: "alternatives" | "used" | "unused";
@@ -239,6 +242,8 @@ function ExercisePicker({
       name: item.name,
       loadKind: item.loadKind,
       muscles: item.primaryMuscles,
+      bodyweightPercent: item.bodyweightPercent,
+      assisted: item.assisted,
     }));
   const sections: Section[] = [];
   if (alternatives.length)
@@ -318,7 +323,7 @@ function ExercisePicker({
   const formHref = (choice: Choice): Href =>
     choice.kind !== "preset"
       ? `/(public)/(app)/exercise/form?exerciseId=${encodeURIComponent(choice.exerciseId ?? choice.id)}`
-      : `/(public)/(app)/exercise/form?name=${encodeURIComponent(choice.name)}${choice.loadKind ? `&loadKind=${choice.loadKind}` : "&unknownLoadKind=1"}${choice.muscles.length ? `&primaryMuscles=${encodeURIComponent(JSON.stringify(choice.muscles))}` : ""}`;
+      : `/(public)/(app)/exercise/form?name=${encodeURIComponent(choice.name)}${choice.loadKind ? `&loadKind=${choice.loadKind}` : "&unknownLoadKind=1"}${choice.muscles.length ? `&primaryMuscles=${encodeURIComponent(JSON.stringify(choice.muscles))}` : ""}${choice.bodyweightPercent ? `&bodyweightPercent=${choice.bodyweightPercent}` : ""}${choice.assisted ? "&assisted=1" : ""}`;
   return (
     <>
       <Stack.Screen

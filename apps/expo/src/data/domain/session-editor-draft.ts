@@ -195,6 +195,7 @@ export function isActivityValid(activity: DraftAlternative) {
 export interface SelectedExercise {
   id: string;
   oneRepMax: { value: number } | null;
+  assisted?: boolean;
 }
 
 /**
@@ -367,7 +368,11 @@ export function applyExerciseSelection<T extends DraftAlternative>(
   activity: T,
   exercise: SelectedExercise,
 ): T {
-  const percent = exercise.oneRepMax !== null && exercise.oneRepMax.value > 0;
+  // An assisted exercise's weight is help, which a one rep max can't plan.
+  const percent =
+    !exercise.assisted &&
+    exercise.oneRepMax !== null &&
+    exercise.oneRepMax.value > 0;
   const reset = (set: DraftSet): DraftSet => ({
     ...set,
     weightValue: null,

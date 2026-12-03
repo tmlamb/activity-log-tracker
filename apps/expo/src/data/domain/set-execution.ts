@@ -16,17 +16,22 @@ const warmupPercentages: Record<number, readonly number[]> = {
   5: [0.3, 0.4, 0.5, 0.6, 0.7],
 };
 
-/** The weight a warmup or main set is planned at. */
+/**
+ * The weight a warmup or main set is planned at. An assisted exercise's
+ * weight is help, which a one rep max can't plan, so a percent load keeps the
+ * set's own weight there, as an RPE load does.
+ */
 export function plannedSetWeight(
   activity: {
     loadType: "PERCENT" | "RPE" | null;
     loadValue: number | null;
     warmupSetCount: number;
+    assisted?: boolean;
   },
   set: { kind: "Warmup" | "Main"; index: number; weight: Weight | null },
   oneRepMax: Weight | null,
 ): Weight | null {
-  if (activity.loadType === "RPE") return set.weight;
+  if (activity.loadType === "RPE" || activity.assisted) return set.weight;
   if (activity.loadType !== "PERCENT" || !oneRepMax?.value) return null;
   const percentages =
     warmupPercentages[activity.warmupSetCount] ?? warmupPercentages[5] ?? [];
@@ -53,6 +58,7 @@ export function plannedDropSetWeight(
     warmupSetCount: number;
     /** Null for the default (see DEFAULT_DROP_PERCENT). */
     dropPercent: number | null;
+    assisted?: boolean;
   },
   sets: readonly {
     kind: "Warmup" | "Main" | "Drop";
@@ -62,8 +68,9 @@ export function plannedDropSetWeight(
   oneRepMax: Weight | null,
 ): Weight | null {
   const dropPercent = activity.dropPercent ?? DEFAULT_DROP_PERCENT;
+  // A negative weight is assistance, as on an assisted pull-up.
   const recorded = (value: Weight | null | undefined) =>
-    value && value.value > 0 ? value : null;
+    value && value.value !== 0 ? value : null;
   const ofKind = (kind: "Warmup" | "Main" | "Drop") =>
     sets.filter((item) => item.kind === kind);
   const mains = ofKind("Main");
@@ -81,12 +88,16 @@ export function plannedDropSetWeight(
   const drops = ofKind("Drop");
   for (let number = 0; number <= index; number++) {
     if (!weight) return null;
-    // A 0% drop repeats the weight exactly, without rounding it.
+    // A 0% drop repeats the weight exactly, without rounding it. A drop set
+    // is easier than the set before it, which with assistance means more of it.
     weight = {
       value:
         dropPercent === 0
           ? weight.value
-          : round5(weight.value * (1 - dropPercent)),
+          : round5(
+              weight.value *
+                (weight.value < 0 ? 1 + dropPercent : 1 - dropPercent),
+            ),
       unit: weight.unit,
     };
     if (number < index) weight = recorded(drops[number]?.weight) ?? weight;

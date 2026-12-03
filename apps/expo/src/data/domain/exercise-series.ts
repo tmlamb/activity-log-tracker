@@ -52,6 +52,15 @@ function storedWeightOf(
     : null;
 }
 
+/** The weight a set moved from body weight, in pounds; 0 when none is recorded. */
+function bodyLoadLbs(
+  set: Pick<SeriesSetFact, "bodyLoadValue" | "bodyLoadUnit"> | undefined,
+) {
+  return set?.bodyLoadValue != null && set.bodyLoadUnit !== null
+    ? weightInLbs({ value: set.bodyLoadValue, unit: set.bodyLoadUnit })
+    : 0;
+}
+
 function weightInLbs(weight: { value: number; unit: "lbs" | "kg" } | null) {
   if (!weight) return 0;
   return weight.unit === "kg" ? weight.value * 2.2046226218 : weight.value;
@@ -66,7 +75,7 @@ function standInPoint(
 ): ExerciseSeriesPoint {
   const weight = storedWeightOf(set);
   const reps = set.actualReps ?? 0;
-  const weightLbs = weightInLbs(weight);
+  const weightLbs = Math.max(0, weightInLbs(weight) + bodyLoadLbs(set));
   return {
     sessionId: session.id,
     dateMs:
@@ -128,6 +137,16 @@ export function buildExerciseSeriesProjection(
     facts.selection.maxValue !== null && facts.selection.maxUnit !== null
       ? { value: facts.selection.maxValue, unit: facts.selection.maxUnit }
       : null;
+  // A set still to be performed has no body load yet; expect the latest one.
+  const latestBodyLoadLbs = facts.selection.bodyweight
+    ? bodyLoadLbs(
+        facts.sets
+          .filter((set) => set.bodyLoadValue !== null)
+          .sort(
+            (a, b) => (b.endMs ?? b.startMs ?? 0) - (a.endMs ?? a.startMs ?? 0),
+          )[0],
+      )
+    : 0;
   let partial = false;
   const series = selectedSets.map((selected) => {
     const setType = selected.kind;
@@ -170,6 +189,7 @@ export function buildExerciseSeriesProjection(
         loadValue: set.loadValue,
         warmupSetCount: currentSets.Warmup.length,
         dropPercent: set.dropPercent,
+        assisted: facts.selection.assisted,
       };
       const weight =
         storedWeightOf(set) ??
@@ -196,9 +216,22 @@ export function buildExerciseSeriesProjection(
           (notStarted && set.plannedReps === null) ||
           // No weight means no added load (e.g. bodyweight) unless a percent
           // load can't be resolved without a 1RM.
-          (reps > 0 && weight === null && set.loadType === "PERCENT"));
+          (reps > 0 &&
+            weight === null &&
+            set.loadType === "PERCENT" &&
+            !facts.selection.assisted));
       partial ||= pointPartial;
-      const weightLbs = weightInLbs(weight);
+      // A negative weight is assistance: it takes from the body load, and a
+      // set never counts below zero.
+      const weightLbs = Math.max(
+        0,
+        weightInLbs(weight) +
+          (set?.bodyLoadValue != null
+            ? bodyLoadLbs(set)
+            : current && !completed && (notStarted || reps > 0)
+              ? latestBodyLoadLbs
+              : 0),
+      );
       return {
         sessionId: session.id,
         dateMs:

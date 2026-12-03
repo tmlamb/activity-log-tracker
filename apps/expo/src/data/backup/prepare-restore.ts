@@ -14,9 +14,16 @@ export function prepareApplicationRestore(contents: string) {
     throw new Error("The selected file is not a valid Activity Log backup.");
   const version = (value as { version?: unknown }).version;
   if (version === 1) return prepareVersion1Restore(contents);
-  // Versions 2 to 5 share a parser; version 3 added alternative exercises,
-  // version 4 supersets and version 5 drop sets.
-  if (version === 2 || version === 3 || version === 4 || version === 5)
+  // Versions 2 to 6 share a parser; version 3 added alternative exercises,
+  // version 4 supersets, version 5 drop sets and version 6 bodyweight
+  // exercises.
+  if (
+    version === 2 ||
+    version === 3 ||
+    version === 4 ||
+    version === 5 ||
+    version === 6
+  )
     return prepareVersion2Restore(contents);
   throw new Error("The selected backup version is not supported.");
 }

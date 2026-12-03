@@ -129,6 +129,27 @@ export function buildProgramInsightProjection(
       : unit === "kg"
         ? value * 2.2046226218
         : value;
+  /**
+   * What one rep of a set counts toward volume: its weight, once per side of
+   * a pair, on top of what it moves from body weight, which is moved once
+   * whatever the equipment adds. A negative weight is assistance, as on an
+   * assisted pull-up: it takes from the body load, never to below zero.
+   */
+  const countedSetLbs = (
+    weightLbs: number | null,
+    loadKind: ProgramInsightFacts["sets"][number]["loadKind"],
+    bodyLbs: number,
+  ) =>
+    Math.max(
+      0,
+      (weightLbs !== null && loadKind !== null
+        ? weightLbs * (loadKind === "WEIGHT_PAIR" ? 2 : 1)
+        : 0) + bodyLbs,
+    );
+  // A set still to be performed is expected to move what the latest did.
+  const bodyLoadLbs = new Map(
+    facts.bodyLoads.map(({ exerciseId, lbs }) => [exerciseId, lbs ?? 0]),
+  );
   let partial = false;
   // Completed sets arrive pre-grouped by session, exercise and weight. A group
   // contributes exactly what its sets would one at a time.
@@ -155,9 +176,9 @@ export function buildProgramInsightProjection(
         : [metrics]) {
         target.sets += group.sets;
         target.reps += group.reps;
-        if (weightLbs !== null && group.loadKind !== null)
-          target.volumeLbs +=
-            group.reps * weightLbs * (group.loadKind === "WEIGHT_PAIR" ? 2 : 1);
+        target.volumeLbs +=
+          group.reps *
+          countedSetLbs(weightLbs, group.loadKind, group.bodyLoadLbs ?? 0);
         target.hardSets += group.hardSets;
         target.easySets += group.easySets;
       }
@@ -210,6 +231,7 @@ export function buildProgramInsightProjection(
           loadValue: set.loadValue,
           warmupSetCount: basis.filter((row) => row.kind === "Warmup").length,
           dropPercent: set.dropPercent,
+          assisted: set.assisted === 1,
         },
         basis.map((row) => ({
           kind: row.kind,
@@ -229,6 +251,7 @@ export function buildProgramInsightProjection(
       pending &&
       weightValue === null &&
       set.loadType === "PERCENT" &&
+      set.assisted !== 1 &&
       set.loadValue &&
       set.maxValue
     ) {
@@ -239,6 +262,7 @@ export function buildProgramInsightProjection(
     // no added load (e.g. bodyweight) and counts as zero volume.
     const missingWeight =
       set.loadType === "PERCENT" &&
+      set.assisted !== 1 &&
       (weightValue === null || weightUnit === null);
     const incomplete = setPartial || missingWeight;
     partial ||= incomplete;
@@ -252,14 +276,14 @@ export function buildProgramInsightProjection(
       for (const target of targets) {
         if (!unknownCompleted) target.sets++;
         if (reps !== null && !unknownCompleted) target.reps += reps;
-        if (
-          reps !== null &&
-          weightLbs !== null &&
-          set.loadKind !== null &&
-          !unknownCompleted
-        )
+        if (reps !== null && !unknownCompleted)
           target.volumeLbs +=
-            reps * weightLbs * (set.loadKind === "WEIGHT_PAIR" ? 2 : 1);
+            reps *
+            countedSetLbs(
+              weightLbs,
+              set.loadKind,
+              pending ? (bodyLoadLbs.get(set.exerciseId) ?? 0) : 0,
+            );
         if (completed) {
           target.hardSets += Number(set.feedback === "Hard");
           target.easySets += Number(set.feedback === "Easy");

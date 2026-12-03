@@ -6,6 +6,7 @@ import { LegendListStyled } from "~/components/Styled";
 import { HelperText, SectionHeading } from "~/components/Typography";
 import { useProgramSummaries } from "~/data/queries";
 import useRouter from "~/hooks/use-router";
+import { healthStore } from "~/utils/health-store";
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -29,6 +30,17 @@ export default function DashboardScreen() {
       systemImage: "scalemass" as const,
       onPress: () => router.push("/(public)/(app)/equipment"),
     },
+    // Only where there is a health store to connect.
+    ...(healthStore.isAvailable()
+      ? [
+          {
+            key: "health",
+            label: "Apple Health",
+            systemImage: "heart" as const,
+            onPress: () => router.push("/(public)/(app)/health"),
+          },
+        ]
+      : []),
     {
       key: "support",
       label: "Support",

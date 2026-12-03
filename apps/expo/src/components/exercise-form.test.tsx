@@ -13,7 +13,9 @@ const env = vi.hoisted(() => ({
   params: {},
   focused: true,
   back: vi.fn(),
+  push: vi.fn(),
   alert: vi.fn(),
+  bodyWeight: "available",
 }));
 vi.mock("react-native-get-random-values", () => ({}));
 vi.mock("react-native", () => ({
@@ -41,7 +43,7 @@ vi.mock("expo-router", () => ({
   ),
   Redirect: () => <p>redirected</p>,
   useLocalSearchParams: () => env.params,
-  useRouter: () => ({ back: env.back }),
+  useRouter: () => ({ back: env.back, push: env.push }),
   Stack: {
     Screen: () => null,
     Toolbar: Object.assign(
@@ -97,7 +99,22 @@ vi.mock("./header-toolbar", () => ({
   useHeaderButtonProps: () => () => ({}),
 }));
 vi.mock("./font-scale-text", () => ({
-  Text: ({ children }: PropsWithChildren) => <span>{children}</span>,
+  // A text with a press handler is a link within a sentence.
+  Text: ({
+    children,
+    accessibilityLabel,
+    onPress,
+  }: PropsWithChildren<{
+    accessibilityLabel?: string;
+    onPress?: () => void;
+  }>) =>
+    onPress ? (
+      <span data-pressable={accessibilityLabel} onClick={onPress}>
+        {children}
+      </span>
+    ) : (
+      <span>{children}</span>
+    ),
 }));
 vi.mock("./MultilineTextInputThemed", () => ({
   default: ({
@@ -123,12 +140,65 @@ vi.mock("./PressableThemed", () => ({
   default: ({
     children,
     accessibilityLabel,
-  }: PropsWithChildren<{ accessibilityLabel?: string }>) => (
-    <div data-pressable={accessibilityLabel}>{children}</div>
+    onPress,
+  }: PropsWithChildren<{
+    accessibilityLabel?: string;
+    onPress?: () => void;
+  }>) => (
+    <div data-pressable={accessibilityLabel} onClick={onPress}>
+      {children}
+    </div>
   ),
 }));
 vi.mock("./SegmentedInputThemed", () => ({ default: () => null }));
-vi.mock("./TextInputThemed", () => ({ default: () => null }));
+vi.mock("~/hooks/use-body-weight-availability", () => ({
+  useBodyWeightAvailability: () => env.bodyWeight,
+}));
+// The switch cards as plain pressables; closed content is left out, though
+// the real one keeps it mounted and clipped.
+vi.mock("./collapsible-switch", () => {
+  const SwitchCard = ({
+    accessibilityLabel,
+    value,
+    onValueChange,
+  }: {
+    accessibilityLabel: string;
+    value: boolean;
+    onValueChange: (value: boolean) => void;
+  }) => (
+    <div
+      data-pressable={accessibilityLabel}
+      onClick={() => onValueChange(!value)}
+    />
+  );
+  return {
+    SwitchCard,
+    CollapsibleSwitch: ({
+      children,
+      ...card
+    }: PropsWithChildren<Parameters<typeof SwitchCard>[0]>) => (
+      <>
+        <SwitchCard {...card} />
+        {card.value ? children : null}
+      </>
+    ),
+  };
+});
+vi.mock("./Card", () => ({
+  default: ({ children }: PropsWithChildren) => <div>{children}</div>,
+}));
+vi.mock("./SwitchThemed", () => ({ default: () => null }));
+vi.mock("./TextInputThemed", () => ({
+  default: ({
+    label,
+    value,
+    onChangeText,
+  }: {
+    label: string;
+    value?: string;
+    onChangeText: (text: string) => void;
+  }) => <input data-label={label} value={value} data-change={onChangeText} />,
+}));
 vi.mock("./Typography", () => ({
   HelperText: ({ children }: PropsWithChildren) => <p>{children}</p>,
   SectionHeading: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
@@ -216,8 +286,29 @@ async function render(
         .map((node) =>
           node.children.filter((child) => typeof child === "string").join(""),
         ),
+    /** The text of every text element, such as a phrase within a sentence. */
+    spans: () =>
+      root
+        .findAllByType("span")
+        .map((node) =>
+          node.children.filter((child) => typeof child === "string").join(""),
+        ),
     value: (label: string) =>
       root.findByProps({ "data-label": label }).props.value as string,
+    /** Whether a field with this label is shown. */
+    has: (label: string) =>
+      root.findAllByProps({ "data-label": label }).length > 0,
+    /** Press a switch card by its accessibility label. */
+    toggle: async (label: string) => {
+      await act(async () => {
+        (
+          root.findByProps({ "data-pressable": label }).props as {
+            onClick: () => void;
+          }
+        ).onClick();
+        await Promise.resolve();
+      });
+    },
     field: (label: string) =>
       root.findByProps({ "data-label": label }).props as {
         disabled?: boolean;
@@ -370,6 +461,70 @@ describe("exercise form", () => {
       expect.stringContaining("changed while the form was open"),
     );
     expect(saved()?.notes).toBe("Elsewhere");
+    view.unmount();
+  });
+
+  it("reveals the body weight share and Assisted only for a body weight exercise", async () => {
+    const first = await render("e");
+    expect(first.has("Body Weight (%)")).toBe(false);
+    await first.toggle("Body weight exercise");
+    // Starts at all of the body weight.
+    expect(first.value("Body Weight (%)")).toBe("100");
+    await first.type("Body Weight (%)", "65");
+    await first.toggle("Assisted exercise");
+    await first.click("Save");
+    expect(saved()).toMatchObject({ bodyweightPercent: 0.65, assisted: true });
+    first.unmount();
+
+    // Turning it off drops both.
+    const second = await render("e");
+    expect(second.value("Body Weight (%)")).toBe("65");
+    await second.toggle("Body weight exercise");
+    expect(second.has("Body Weight (%)")).toBe(false);
+    await second.click("Save");
+    expect(saved()).toMatchObject({ bodyweightPercent: null, assisted: false });
+    second.unmount();
+  });
+
+  it("says when body weight isn't counted, with where to fix it", async () => {
+    const note = (view: Awaited<ReturnType<typeof render>>) =>
+      view.helperTexts().find((text) => text.includes("share of your body"));
+    env.bodyWeight = "available";
+    const counted = await render("e");
+    await counted.toggle("Body weight exercise");
+    const warned = (view: Awaited<ReturnType<typeof render>>) =>
+      view.spans().some((text) => text.startsWith("Unavailable"));
+    expect(warned(counted)).toBe(false);
+    counted.unmount();
+
+    env.bodyWeight = "unavailable";
+    const view = await render("e");
+    await view.toggle("Body weight exercise");
+    // A warning within the help text.
+    expect(warned(view)).toBe(true);
+    // What to do about it is on the Apple Health screen.
+    await view.toggle("Open Apple Health settings");
+    expect(env.push).toHaveBeenCalledWith({
+      pathname: "/(public)/(app)/health",
+      params: { presented: "modal" },
+    });
+    view.unmount();
+
+    env.bodyWeight = "unsupported";
+    const unsupported = await render("e");
+    await unsupported.toggle("Body weight exercise");
+    expect(note(unsupported)).toContain("no Apple Health");
+    unsupported.unmount();
+    env.bodyWeight = "available";
+  });
+
+  it("doesn't save a body weight exercise without its share", async () => {
+    const view = await render("e");
+    await view.toggle("Body weight exercise");
+    await view.type("Body Weight (%)", "");
+    await view.click("Save");
+    expect(saved()).toMatchObject({ bodyweightPercent: null });
+    expect(env.back).not.toHaveBeenCalled();
     view.unmount();
   });
 

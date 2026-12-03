@@ -15,6 +15,10 @@ export interface SeriesSelection {
   superset: boolean;
   /** The referenced activity is an alternative, so it isn't to be performed. */
   alternative: boolean;
+  /** The exercise moves a share of the user's body weight. */
+  bodyweight: boolean;
+  /** Its weight is assistance, which a one rep max can't plan. */
+  assisted: boolean;
 }
 export interface SeriesSession {
   id: string;
@@ -36,6 +40,9 @@ export interface SeriesSetFact {
   actualReps: number | null;
   weightValue: number | null;
   weightUnit: "lbs" | "kg" | null;
+  /** The weight the set moved from body weight, on top of its own weight. */
+  bodyLoadValue: number | null;
+  bodyLoadUnit: "lbs" | "kg" | null;
   startMs: number | null;
   endMs: number | null;
 }
@@ -86,13 +93,19 @@ export function readExerciseSeriesFacts(
 ): ExerciseSeriesFacts | null {
   const { programId, sessionId, activityId, setId } = reference;
   const selected = reader.getFirstSync<
-    Omit<SeriesSelection, "superset" | "alternative"> & {
+    Omit<
+      SeriesSelection,
+      "superset" | "alternative" | "bodyweight" | "assisted"
+    > & {
       superset: number;
       alternative: number;
+      bodyweight: number;
+      assisted: number;
     }
   >(
     `SELECT s.name AS sessionName, e.name AS exerciseName, e.id AS exerciseId,
        s.lineage_id AS lineageId, e.one_rep_max_value AS maxValue, e.one_rep_max_unit AS maxUnit,
+       e.bodyweight_percent IS NOT NULL AS bodyweight, e.assisted,
        (SELECT COUNT(*) FROM activities previous
          LEFT JOIN activities previous_parent ON previous_parent.program_id = previous.program_id
            AND previous_parent.session_id = previous.session_id AND previous_parent.id = previous.parent_activity_id
@@ -121,6 +134,8 @@ export function readExerciseSeriesFacts(
     ...selected,
     superset: selected.superset === 1,
     alternative: selected.alternative === 1,
+    bodyweight: selected.bodyweight === 1,
+    assisted: selected.assisted === 1,
   };
   const sessions = reader.getAllSync<SeriesSession>(
     `SELECT id, status, start_ms AS startMs, end_ms AS endMs FROM sessions
@@ -150,6 +165,7 @@ export function readExerciseSeriesFacts(
        e.name AS alternativeName, w.position,
        r.load_type AS loadType, r.load_value AS loadValue, r.drop_percent AS dropPercent, w.id, w.kind, w.status, w.feedback,
        w.actual_reps AS actualReps, w.weight_value AS weightValue, w.weight_unit AS weightUnit,
+       w.body_load_value AS bodyLoadValue, w.body_load_unit AS bodyLoadUnit,
        w.start_ms AS startMs, w.end_ms AS endMs
      FROM sessions s JOIN occurrences a ON a.program_id = s.program_id AND a.session_id = s.id AND a.occurrence = ?
      JOIN activities r ON r.program_id = a.program_id AND r.session_id = a.session_id

@@ -93,6 +93,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-status-bar",
       "expo-sqlite",
       "expo-sharing",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          // Workouts are saved while the app is open; nothing is observed.
+          background: false,
+          NSHealthUpdateUsageDescription:
+            "Activity Log saves the sessions you finish to Health as strength training workouts.",
+          NSHealthShareUsageDescription:
+            "Activity Log reads your weight to count the body weight moved in exercises such as pull-ups.",
+        },
+      ],
     ],
   };
 };
