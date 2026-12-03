@@ -34,6 +34,7 @@ export default function HealthPrimer({ onDone }: { onDone: () => void }) {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
+      // The explanation and its choices together, centered on the screen.
       contentContainerClassName="grow justify-center gap-8 px-8 py-10"
     >
       <View className="gap-4">
@@ -52,13 +53,16 @@ export default function HealthPrimer({ onDone }: { onDone: () => void }) {
         </Text>
       </View>
       <View className="gap-2">
+        {/* One prominent, filled choice, and a plain one for later. */}
         <PrimaryCardAction
           label="Continue"
           accessibilityLabel="Continue to Apple Health access"
           onPress={connect}
+          cardClassName="bg-primary justify-center"
+          labelClassName="text-primary-foreground font-semibold"
         />
         <PressableThemed
-          className="min-h-11 items-center justify-center"
+          className="mt-2 min-h-11 items-center justify-center"
           accessibilityRole="button"
           accessibilityLabel="Skip connecting Apple Health for now"
           onPress={skip}
