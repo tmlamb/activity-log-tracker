@@ -4,7 +4,7 @@ import { Alert, AppState, View } from "react-native";
 import { connectHealth } from "~/data/actions";
 import { useHealthConnected } from "~/data/queries";
 import { healthStore } from "~/utils/health-store";
-import { captureException } from "~/utils/posthog";
+import { captureHealthFailure } from "~/utils/posthog";
 import { DetailCardRow, PrimaryCardAction } from "./CardRow";
 import HealthIntro from "./health-intro";
 import { HelperText, SectionHeading } from "./Typography";
@@ -35,7 +35,7 @@ export default function HealthAccess() {
           bodyWeight: weights.length > 0,
         }),
       )
-      .catch(captureException);
+      .catch(() => captureHealthFailure("access"));
   }, []);
   // Access changes in the Health app, so look again on coming back from it.
   useEffect(() => {
@@ -56,8 +56,8 @@ export default function HealthAccess() {
     healthStore
       .requestAccess()
       .then(connectHealth)
-      .catch((error: unknown) => {
-        captureException(error);
+      .catch(() => {
+        captureHealthFailure("connect");
         Alert.alert(
           "Apple Health Unavailable",
           "Apple Health could not be reached. Please try again.",
@@ -125,7 +125,9 @@ export default function HealthAccess() {
       <PrimaryCardAction
         label="Open Apple Health"
         accessibilityLabel="Open the Health app"
-        onPress={() => void healthStore.openApp().catch(captureException)}
+        onPress={() =>
+          void healthStore.openApp().catch(() => captureHealthFailure("open"))
+        }
       />
     </View>
   );

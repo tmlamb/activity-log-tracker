@@ -8,6 +8,7 @@ const env = vi.hoisted(() => ({
   request: vi.fn(),
   connect: vi.fn(),
   dismiss: vi.fn(),
+  report: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -21,7 +22,7 @@ vi.mock("~/data/actions", () => ({
 vi.mock("~/utils/health-store", () => ({
   healthStore: { requestAccess: env.request },
 }));
-vi.mock("~/utils/posthog", () => ({ captureException: vi.fn() }));
+vi.mock("~/utils/posthog", () => ({ captureHealthFailure: env.report }));
 vi.mock("./CardRow", () => ({
   PrimaryCardAction: ({
     label,
@@ -92,10 +93,15 @@ describe("Apple Health primer", () => {
   });
 
   it("shows the app unconnected when Health can't be reached", async () => {
-    env.request.mockRejectedValue(new Error("unavailable"));
+    env.request.mockRejectedValue(
+      new Error("Private HealthKit data: 72.4 kg", {
+        cause: new Error("Private Workout"),
+      }),
+    );
     const done = await press("Continue");
     expect(env.connect).not.toHaveBeenCalled();
     expect(env.dismiss).toHaveBeenCalledOnce();
     expect(done).toHaveBeenCalledOnce();
+    expect(env.report).toHaveBeenCalledExactlyOnceWith("connect");
   });
 });

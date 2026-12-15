@@ -1,17 +1,20 @@
 import { useEffect } from "react";
 import { useNativeVariable } from "react-native-css";
-import { Stack, useGlobalSearchParams, usePathname } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 
 import { captureException, posthog } from "~/utils/posthog";
 
 export default function PublicLayout() {
   const backgroundColor = useNativeVariable("--background") as string;
-  const pathname = usePathname();
-  const params = useGlobalSearchParams<Record<string, string | string[]>>();
+  // File segments keep dynamic placeholders such as [sessionId], rather
+  // than actual workout IDs. Query parameters can include names and loads.
+  const screenName = `/${useSegments()
+    .filter((segment) => !segment.startsWith("("))
+    .join("/")}`;
 
   useEffect(() => {
-    posthog?.screen(pathname, params).catch(captureException);
-  }, [pathname, params]);
+    posthog?.screen(screenName).catch(captureException);
+  }, [screenName]);
 
   return (
     <Stack

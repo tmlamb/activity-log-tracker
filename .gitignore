@@ -38,6 +38,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# local agent skills
+.agents/skills/
+skills-lock.json
+
 # local env files
 .env
 .env*.local

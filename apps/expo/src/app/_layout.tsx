@@ -43,10 +43,9 @@ export default function RootLayout() {
     </ThemeProvider>
   );
   return posthog ? (
-    // Screens are tracked manually in (public)/_layout.tsx. PostHog's
-    // navigation autocapture relies on @react-navigation context, which Expo
-    // Router no longer exposes.
-    <PostHogProvider client={posthog} autocapture={{ captureScreens: false }}>
+    // Track route templates in (public)/_layout.tsx, never rendered text or
+    // navigation parameters, which can contain health and workout data.
+    <PostHogProvider client={posthog} autocapture={false}>
       {app}
     </PostHogProvider>
   ) : (

@@ -2,7 +2,7 @@ import { ScrollView, View } from "react-native";
 
 import { connectHealth, dismissHealthPrimer } from "~/data/actions";
 import { healthStore } from "~/utils/health-store";
-import { captureException } from "~/utils/posthog";
+import { captureHealthFailure } from "~/utils/posthog";
 import { PrimaryCardAction } from "./CardRow";
 import { Text } from "./font-scale-text";
 import HealthIntro from "./health-intro";
@@ -20,9 +20,9 @@ export default function HealthPrimer({ onDone }: { onDone: () => void }) {
     healthStore
       .requestAccess()
       .then(connectHealth)
-      .catch((error: unknown) => {
+      .catch(() => {
         // Not asked after all; the Apple Health screen still offers to.
-        captureException(error);
+        captureHealthFailure("connect");
         dismissHealthPrimer();
       })
       .finally(onDone);

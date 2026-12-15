@@ -10,9 +10,11 @@ const env = vi.hoisted(() => ({
   canSave: true,
   weights: [] as unknown[],
   request: vi.fn(),
+  readWeights: vi.fn<() => Promise<unknown[]>>(),
   connect: vi.fn(),
   open: vi.fn(),
   alert: vi.fn(),
+  report: vi.fn(),
   resume: undefined as ((state: string) => void) | undefined,
 }));
 
@@ -34,12 +36,12 @@ vi.mock("~/utils/health-store", () => ({
   healthStore: {
     isAvailable: () => env.available,
     canSaveWorkouts: () => env.canSave,
-    readBodyWeights: () => Promise.resolve(env.weights),
+    readBodyWeights: env.readWeights,
     requestAccess: env.request,
     openApp: env.open,
   },
 }));
-vi.mock("~/utils/posthog", () => ({ captureException: vi.fn() }));
+vi.mock("~/utils/posthog", () => ({ captureHealthFailure: env.report }));
 vi.mock("./CardRow", () => ({
   DetailCardRow: ({ label, value }: { label: string; value: string }) => (
     <p data-row={label}>{value}</p>
@@ -129,6 +131,7 @@ describe("Apple Health access", () => {
     env.connected = false;
     env.canSave = true;
     env.weights = [];
+    env.readWeights.mockImplementation(() => Promise.resolve(env.weights));
     env.request.mockResolvedValue(undefined);
     env.open.mockResolvedValue(undefined);
   });
@@ -150,7 +153,7 @@ describe("Apple Health access", () => {
   });
 
   it("stays unconnected and says so when Health can't be reached", async () => {
-    env.request.mockRejectedValue(new Error("unavailable"));
+    env.request.mockRejectedValue(new Error("Private HealthKit data: 72.4 kg"));
     const view = await render();
     await view.press("Connect Apple Health");
     expect(env.connect).not.toHaveBeenCalled();
@@ -158,6 +161,28 @@ describe("Apple Health access", () => {
       "Apple Health Unavailable",
       expect.any(String),
     );
+    expect(env.report).toHaveBeenCalledExactlyOnceWith("connect");
+    view.unmount();
+  });
+
+  it("excludes body-weight errors from analytics", async () => {
+    env.connected = true;
+    env.readWeights.mockRejectedValue(
+      new Error("Private body mass sample: 72.4 kg", {
+        cause: new Error("Private HealthKit sample"),
+      }),
+    );
+    const view = await render();
+    expect(env.report).toHaveBeenCalledExactlyOnceWith("access");
+    view.unmount();
+  });
+
+  it("excludes errors opening Health from analytics", async () => {
+    env.connected = true;
+    env.open.mockRejectedValue(new Error("Private HealthKit data"));
+    const view = await render();
+    await view.press("Open Apple Health");
+    expect(env.report).toHaveBeenCalledExactlyOnceWith("open");
     view.unmount();
   });
 

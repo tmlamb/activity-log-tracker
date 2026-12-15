@@ -1,6 +1,6 @@
 import type { BodyWeightSample, HealthStore } from "~/utils/health-store";
 import { healthStore } from "~/utils/health-store";
-import { captureException } from "~/utils/posthog";
+import { captureHealthFailure } from "~/utils/posthog";
 import { recordBodyLoads } from "./body-load-sync";
 import { syncHealthWorkouts } from "./health-sync";
 import { getDb, refresh } from "./store";
@@ -43,10 +43,10 @@ async function run() {
     // That refresh schedules another run, which finds nothing left to do.
     if ((await recordBodyLoads(getDb(), store)) > 0) refresh();
     await syncHealthWorkouts(getDb(), store, Date.now());
-  } catch (error) {
+  } catch {
     bodyWeights = undefined;
     // The next change retries, so a failure that persists is reported once.
-    if (!reported) captureException(error);
+    if (!reported) captureHealthFailure("sync");
     reported = true;
   } finally {
     running = false;
