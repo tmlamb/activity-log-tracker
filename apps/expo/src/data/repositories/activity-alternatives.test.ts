@@ -356,23 +356,23 @@ describe("activity alternatives", () => {
       db.raw.exec(
         "INSERT INTO session_lineages (program_id, id) VALUES ('p', 'l')",
       );
-      // Oldest first: the exercise at main in each finished session.
-      const mains = ["g", "g", "g", "f", "f", "e"];
-      for (const [index, main] of mains.entries()) {
+      // Oldest first: e ended up as main even when an alternative was performed.
+      const performed = ["g", "g", "g", "f", "f", "e"];
+      for (const [index, exerciseId] of performed.entries()) {
         const id = `s${index}`;
         const value = draft();
         value.activities = [
           {
-            ...row(`${id}-a`, main),
+            ...row(`${id}-e`, "e"),
             supersets: [],
-            alternatives: ["e", "f", "g"]
-              .filter((exercise) => exercise !== main)
-              .map((exercise) => row(`${id}-${exercise}`, exercise)),
+            alternatives: [row(`${id}-f`, "f"), row(`${id}-g`, "g")],
           },
         ];
         createPlannedSession(db, "p", id, value, null, 1);
         db.raw.exec(
-          `UPDATE sessions SET lineage_id = 'l', status = 'Done', start_ms = ${index + 1}, end_ms = ${index + 1} WHERE id = '${id}'`,
+          `UPDATE workout_sets SET status = 'Done', actual_reps = 8
+             WHERE activity_id = '${id}-${exerciseId}' AND kind = 'Main';
+           UPDATE sessions SET lineage_id = 'l', status = 'Done', start_ms = ${index + 1}, end_ms = ${index + 1} WHERE id = '${id}'`,
         );
       }
       const usage = getRecentMainUsage(db, "p", "s5");

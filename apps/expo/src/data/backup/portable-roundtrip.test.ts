@@ -38,7 +38,7 @@ describe("portable backup historical round trip", () => {
         // Legacy insights have no drop sets to count separately.
         expect({
           ...actual,
-          weeks: actual.weeks.map((week) => ({
+          weeks: actual.weeks.map(({ exerciseTotals: _totals, ...week }) => ({
             ...week,
             muscleGroups: week.muscleGroups.map(
               ({ drop: _drop, dropPending: _dropPending, ...metrics }) =>

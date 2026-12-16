@@ -27,6 +27,7 @@ export interface SeriesSession {
   endMs: number | null;
 }
 export interface SeriesSetFact {
+  loadKind: "BARBELL" | "WEIGHT_PAIR" | "SINGLE_WEIGHT" | null;
   sessionId: string;
   activityId: string;
   plannedReps: number | null;
@@ -46,12 +47,12 @@ export interface SeriesSetFact {
   startMs: number | null;
   endMs: number | null;
 }
-/**
- * A completed set of another exercise in the same activity: an alternative the
- * exercise was swapped out for.
- */
+/** A completed substitute or a set of the current session's active exercise. */
 export interface SeriesAlternativeSetFact extends SeriesSetFact {
   alternativeName: string | null;
+  maxValue: number | null;
+  maxUnit: "lbs" | "kg" | null;
+  assisted: boolean;
   /** The set's number among its row's sets of its kind, from 0. */
   position: number;
 }
@@ -146,7 +147,10 @@ export function readExerciseSeriesFacts(
   // Other sessions match the exercise's occurrence; the current session is
   // always the referenced activity, main or alternative.
   const rows = reader.getAllSync<
-    SeriesAlternativeSetFact & { alternative: number }
+    Omit<SeriesAlternativeSetFact, "assisted"> & {
+      alternative: number;
+      assisted: number;
+    }
   >(
     `WITH occurrences AS (
        SELECT a.program_id, a.session_id, a.id, COALESCE(a.parent_activity_id, a.id) AS main_id,
@@ -162,7 +166,8 @@ export function readExerciseSeriesFacts(
        FROM activities WHERE program_id = ? AND session_id = ? AND id = ?
      )
      SELECT s.id AS sessionId, r.id AS activityId, r.reps AS plannedReps, r.id <> a.id AS alternative,
-       e.name AS alternativeName, w.position,
+       e.name AS alternativeName, w.position, e.assisted, e.load_kind AS loadKind,
+       e.one_rep_max_value AS maxValue, e.one_rep_max_unit AS maxUnit,
        r.load_type AS loadType, r.load_value AS loadValue, r.drop_percent AS dropPercent, w.id, w.kind, w.status, w.feedback,
        w.actual_reps AS actualReps, w.weight_value AS weightValue, w.weight_unit AS weightUnit,
        w.body_load_value AS bodyLoadValue, w.body_load_unit AS bodyLoadUnit,
@@ -171,7 +176,8 @@ export function readExerciseSeriesFacts(
      JOIN activities r ON r.program_id = a.program_id AND r.session_id = a.session_id
        AND (r.id = a.id OR ((r.id = a.main_id OR r.parent_activity_id = a.main_id) AND r.exercise_id IS NOT ?))
      JOIN workout_sets w ON w.program_id = r.program_id AND w.session_id = r.session_id AND w.activity_id = r.id
-       AND (r.id = a.id OR (w.status = 'Done' AND w.actual_reps > 0))
+       AND (r.id = a.id OR (w.status = 'Done' AND w.actual_reps > 0)
+         OR (s.id = ? AND s.status IN ('Planned', 'Ready') AND r.id = a.main_id))
      LEFT JOIN exercises e ON e.id = r.exercise_id
      WHERE s.program_id = ? AND s.lineage_id = ?
      ORDER BY s.position, r.parent_activity_id IS NOT NULL, r.position, w.kind, w.position`,
@@ -185,18 +191,33 @@ export function readExerciseSeriesFacts(
     activityId,
     selection.occurrence,
     selection.exerciseId,
+    sessionId,
     programId,
     selection.lineageId,
   );
   const sets: SeriesSetFact[] = [];
   const alternativeSets: SeriesAlternativeSetFact[] = [];
-  for (const { alternative, ...item } of rows) {
+  for (const {
+    alternative,
+    alternativeName,
+    position,
+    maxValue,
+    maxUnit,
+    assisted,
+    ...set
+  } of rows) {
     if (alternative === 1) {
-      alternativeSets.push(item);
-      continue;
+      alternativeSets.push({
+        ...set,
+        alternativeName,
+        position,
+        maxValue,
+        maxUnit,
+        assisted: assisted === 1,
+      });
+    } else {
+      sets.push(set);
     }
-    const { alternativeName: _name, position: _position, ...set } = item;
-    sets.push(set);
   }
   // Open each alternative at the set matching the selected one, or else at its
   // first main set, or else its first set.

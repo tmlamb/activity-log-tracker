@@ -167,7 +167,7 @@ describe("exercise insights alternatives", () => {
               points: [
                 point("Easy"),
                 point("Neutral"),
-                point("Hard"),
+                point("Hard", { pairWeightLbs: 25 }),
                 point("Hard", { alternativeName: undefined }),
                 point("Hard", { weightLbs: 0, volumeLbs: 0 }),
               ],
@@ -188,12 +188,12 @@ describe("exercise insights alternatives", () => {
     expect(bars).toEqual([
       ["info", "solid", "8 reps/50 lbs/Alt."],
       ["muted", "solid", "8 reps/50 lbs/Alt."],
-      ["primary", "solid", "8 reps/50 lbs/Alt."],
+      ["primary", "solid", "8 reps/25 lbs/×2/Alt."],
       ["primary", undefined, "8 reps/50 lbs/Hard"],
       ["primary", "solid", "8 reps/Alt."],
     ]);
     expect(env.points[2]?.accessibilityLabel).toBe(
-      "1/5, alternative exercise Dumbbell, Hard, 8 reps at 50 pounds, 400 pounds of volume",
+      "1/5, alternative exercise Dumbbell, Hard, 8 reps at two weights of 25 pounds each, 400 pounds of volume",
     );
     act(() => renderer?.unmount());
   });
@@ -227,6 +227,12 @@ describe("exercise insights alternatives", () => {
                 point({ notStarted: true }),
                 point({ weightLbs: 0, volumeLbs: 0 }),
                 point({ completed: true }),
+                point({
+                  notStarted: true,
+                  alternativeName: "Dumbbell",
+                  pairWeightLbs: 25,
+                }),
+                point({ alternativeName: "Dumbbell", pairWeightLbs: 25 }),
               ],
             },
           ]}
@@ -247,7 +253,12 @@ describe("exercise insights alternatives", () => {
       ["muted", "dotted", "8 reps/50 lbs/Pending"],
       ["muted", "dotted", "8 reps/Pending"],
       ["muted", undefined, "8 reps/50 lbs/ "],
+      ["muted", "dotted", "8 reps/25 lbs/×2/Alt."],
+      ["muted", "dotted", "8 reps/25 lbs/×2/Alt."],
     ]);
+    expect(env.points[4]?.accessibilityLabel).toContain(
+      "current session, alternative exercise Dumbbell, not started",
+    );
     expect(env.points[0]?.accessibilityLabel).toBe(
       "1/5, current session, not marked complete, 8 reps at 50 pounds, 400 pounds of volume",
     );

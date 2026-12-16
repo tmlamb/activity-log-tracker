@@ -46,7 +46,66 @@ const metrics = (sets: number) => ({
   easySets: 0,
 });
 
+const exercise = (muscles: string[], sets: number) => ({
+  muscles,
+  ...metrics(sets),
+  pending: metrics(0),
+  drop: metrics(0),
+  dropPending: metrics(0),
+  partial: false,
+});
+
 describe("program insights", () => {
+  it("combines selected muscles once per exercise and resets All to the first muscle", () => {
+    let renderer: ReturnType<typeof create>;
+    act(() => {
+      renderer = create(
+        <ProgramInsights
+          programName="Strength"
+          insights={{
+            muscleGroups: ["Chest", "Triceps", "Legs"],
+            weeks: [
+              {
+                week: 1,
+                start: new Date(0),
+                end: new Date(0),
+                muscleGroups: [],
+                exerciseTotals: [
+                  exercise(["Chest", "Triceps"], 3),
+                  exercise(["Triceps"], 2),
+                  exercise(["Legs"], 4),
+                ],
+              },
+            ],
+          }}
+        />,
+      );
+    });
+    const press = (accessibilityLabel: string) =>
+      act(() => {
+        const { onPress } = renderer.root.findByProps({ accessibilityLabel })
+          .props as { onPress: () => void };
+        onPress();
+      });
+    expect(env.points[0]?.value).toBe(3);
+    press("Triceps");
+    expect(env.points[0]?.value).toBe(5);
+    press("All");
+    expect(env.points[0]?.value).toBe(9);
+    press("Chest");
+    expect(env.points[0]?.value).toBe(9);
+    press("Triceps");
+    expect(env.points[0]?.value).toBe(4);
+    press("All");
+    press("All");
+    expect(env.points[0]?.value).toBe(3);
+    press("Chest");
+    expect(env.points[0]?.value).toBe(3);
+    press("Reps");
+    expect(env.points[0]?.value).toBe(24);
+    act(() => renderer.unmount());
+  });
+
   it("shows drop sets as muted segments on top of each week's bar", () => {
     act(() => {
       create(
@@ -59,11 +118,11 @@ describe("program insights", () => {
                 week: 1,
                 start: new Date(0),
                 end: new Date(0),
-                muscleGroups: [
+                muscleGroups: [],
+                exerciseTotals: [
                   {
-                    muscleGroup: "Chest",
+                    ...exercise(["Chest"], 5),
                     // 5 completed sets (2 drop), 3 pending (1 drop).
-                    ...metrics(5),
                     pending: metrics(3),
                     drop: metrics(2),
                     dropPending: metrics(1),
@@ -81,7 +140,7 @@ describe("program insights", () => {
       type: "bar",
       tone: "primary",
       lines: [{ text: "3" }],
-      pending: { value: 2, lines: [{ text: "2" }] },
+      pending: { value: 2, lines: [{ text: "2" }, { text: "Pending" }] },
       segments: [
         {
           value: 2,
@@ -92,7 +151,7 @@ describe("program insights", () => {
           value: 1,
           tone: "muted",
           outline: "dotted",
-          lines: [{ text: "1" }, { text: "Drop" }],
+          lines: [{ text: "1" }, { text: "Drop" }, { text: "Pending" }],
         },
       ],
     });

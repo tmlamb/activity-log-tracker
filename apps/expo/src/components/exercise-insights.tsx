@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
-import type { BarChartPoint } from "./BarChart";
+import type { BarChartLine, BarChartPoint } from "./BarChart";
 import type { ExerciseSetInsightsView as ExerciseSetInsights } from "~/data/insight-presenters";
 import { formatNumericDay } from "~/utils/locale-format";
 import BarChart from "./BarChart";
@@ -50,6 +50,12 @@ function VolumeChart({
     superset && insights.setType === "Main"
       ? `Superset ${insights.setNumber}`
       : `${insights.setType} Set ${insights.setNumber}`;
+  // Reserve a fourth line across the chart so equal volumes stay level.
+  const minimumHeight = insights.points.some(
+    (point) => point.pairWeightLbs !== undefined,
+  )
+    ? 74
+    : undefined;
   const chartPoints: BarChartPoint[] = insights.points.map((point) => {
     const entered = isEntered(point);
     const repOnly =
@@ -61,17 +67,27 @@ function VolumeChart({
     // A set of the alternative this exercise was swapped out for.
     const alternative = point.alternativeName !== undefined;
     const context = `${dateLabel}${point.current ? ", current session" : ""}${alternative ? `, alternative exercise ${point.alternativeName}` : ""}`;
+    const weight = numberFormatter.format(
+      point.pairWeightLbs ?? point.weightLbs,
+    );
+    const weightLines: BarChartLine[] = [{ text: `${weight} lbs` }];
+    if (point.pairWeightLbs !== undefined)
+      weightLines.push({ text: "×2", tightAbove: true });
+    const spokenWeight =
+      point.pairWeightLbs === undefined
+        ? `${weight} pounds`
+        : `two weights of ${weight} pounds each`;
     const accessibilityLabel = point.notStarted
       ? hasPlannedWeight
-        ? `${dateLabel}, current session, not started, ${numberFormatter.format(point.reps)} planned reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of planned volume`
-        : `${dateLabel}, current session, not started`
+        ? `${context}, not started, ${numberFormatter.format(point.reps)} planned reps at ${spokenWeight}, ${numberFormatter.format(point.volumeLbs)} pounds of planned volume`
+        : `${context}, not started`
       : entered
         ? repOnly
-          ? `${dateLabel}, current session, not marked complete, ${numberFormatter.format(point.reps)} reps, no recorded weight`
-          : `${dateLabel}, current session, not marked complete, ${numberFormatter.format(point.reps)} reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of volume`
+          ? `${context}, not marked complete, ${numberFormatter.format(point.reps)} reps, no recorded weight`
+          : `${context}, not marked complete, ${numberFormatter.format(point.reps)} reps at ${spokenWeight}, ${numberFormatter.format(point.volumeLbs)} pounds of volume`
         : repOnly
           ? `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps, no recorded weight`
-          : `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps at ${numberFormatter.format(point.weightLbs)} pounds, ${numberFormatter.format(point.volumeLbs)} pounds of volume`;
+          : `${context}, ${point.feedback ?? "no difficulty"}, ${numberFormatter.format(point.reps)} reps at ${spokenWeight}, ${numberFormatter.format(point.volumeLbs)} pounds of volume`;
     const tone =
       point.feedback === "Easy"
         ? "info"
@@ -83,16 +99,15 @@ function VolumeChart({
           type: "bar",
           tone: "muted",
           outline: "dotted",
+          minimumHeight,
           lines: [
             {
               text: `${numberFormatter.format(point.reps)} reps`,
               strong: true,
             },
+            ...weightLines,
             {
-              text: `${numberFormatter.format(point.weightLbs)} lbs`,
-            },
-            {
-              text: "Pending",
+              text: alternative ? "Alt." : "Pending",
               tabularNumbers: false,
             },
           ],
@@ -111,10 +126,10 @@ function VolumeChart({
                   text: `${numberFormatter.format(point.reps)} reps`,
                   strong: true,
                 },
-                ...(entered
-                  ? [{ text: "Pending", tabularNumbers: false }]
-                  : alternative
-                    ? [{ text: "Alt.", tabularNumbers: false }]
+                ...(alternative
+                  ? [{ text: "Alt.", tabularNumbers: false }]
+                  : entered
+                    ? [{ text: "Pending", tabularNumbers: false }]
                     : []),
               ],
             }
@@ -123,14 +138,13 @@ function VolumeChart({
                 type: "bar",
                 tone,
                 outline: alternative ? "solid" : undefined,
+                minimumHeight,
                 lines: [
                   {
                     text: `${numberFormatter.format(point.reps)} reps`,
                     strong: true,
                   },
-                  {
-                    text: `${numberFormatter.format(point.weightLbs)} lbs`,
-                  },
+                  ...weightLines,
                   {
                     text: alternative
                       ? "Alt."

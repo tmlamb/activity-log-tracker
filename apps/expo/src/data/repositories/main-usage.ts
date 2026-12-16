@@ -4,9 +4,8 @@ import type { Db } from "../database/db";
 export const MAIN_USAGE_SESSION_COUNT = 5;
 
 /**
- * Count, per exercise, how many of the source's most recent finished lineage
- * sessions planned it as a main activity. Planning picks the most used
- * exercise among each activity and its alternatives.
+ * Count each exercise once per recent finished session in the source lineage
+ * if it had a completed set with reps, even if it was later swapped out.
  */
 export function getRecentMainUsage(
   reader: Db,
@@ -28,7 +27,11 @@ export function getRecentMainUsage(
      SELECT a.exercise_id AS exerciseId, COUNT(DISTINCT a.session_id) AS count
      FROM recent CROSS JOIN activities a
        ON a.program_id = ? AND a.session_id = recent.id
-     WHERE a.parent_activity_id IS NULL AND a.exercise_id IS NOT NULL
+     WHERE a.exercise_id IS NOT NULL AND EXISTS (
+       SELECT 1 FROM workout_sets w
+       WHERE w.program_id = a.program_id AND w.session_id = a.session_id
+         AND w.activity_id = a.id AND w.status = 'Done' AND w.actual_reps > 0
+     )
      GROUP BY a.exercise_id`,
     sourceSessionId,
     programId,

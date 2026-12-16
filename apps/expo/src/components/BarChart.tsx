@@ -226,6 +226,11 @@ export default function BarChart({
                                 {segment.lines.map((line, lineIndex) => (
                                   <Text
                                     key={`${point.key}-${index}-${lineIndex}`}
+                                    style={
+                                      line.tightAbove
+                                        ? { marginTop: -2 }
+                                        : undefined
+                                    }
                                     maxFontSizeMultiplier={1}
                                     adjustsFontSizeToFit
                                     numberOfLines={1}

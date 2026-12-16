@@ -23,6 +23,7 @@ describe("SQLite insight presentation", () => {
           week: 1,
           startMs: 0,
           endMs: 86400000,
+          exerciseTotals: [],
           muscleGroups: [
             {
               muscleGroup: "Chest",

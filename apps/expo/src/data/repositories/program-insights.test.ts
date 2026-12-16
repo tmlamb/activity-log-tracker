@@ -48,6 +48,23 @@ function setup() {
 }
 
 describe("program insights projection", () => {
+  it("keeps one weekly total for an exercise targeting multiple muscles", () => {
+    const { db, reader } = setup();
+    try {
+      const facts = readProgramInsightFacts(reader, "p");
+      if (!facts) throw new Error("Missing program");
+      const { weeks } = buildProgramInsightProjection(facts, now.getTime());
+      expect(weeks[0]?.exerciseTotals).toMatchObject([
+        { muscles: ["Chest", "Triceps"], sets: 1, reps: 8, hardSets: 1 },
+      ]);
+      expect(weeks[2]?.exerciseTotals).toMatchObject([
+        { muscles: ["Chest", "Triceps"], pending: { sets: 1, reps: 10 } },
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
   it("matches existing insights for completed, pending, paired weights, deleted references, and missing weeks", () => {
     const { db, reader, calls } = setup();
     try {
@@ -183,7 +200,7 @@ describe("program insights projection", () => {
     }
   });
 
-  it("orders muscle groups by sets, then reps, then volume completed in the last six weeks", () => {
+  it("orders muscle groups by sets, then reps, then hard sets completed in the last six weeks", () => {
     const recent = new Date(2026, 1, 20, 12);
     const db = createTestDb(`
       INSERT INTO programs VALUES ('p', 'Program', 0);
@@ -210,7 +227,7 @@ describe("program insights projection", () => {
                ('p', 'recent', 'back', 's2', 'Main', 1, 'Done', 'Neutral', 5, 100, 'lbs'),
                ('p', 'recent', 'calves', 's1', 'Main', 0, 'Done', 'Neutral', 8, 10, 'lbs'),
                ('p', 'recent', 'calves', 's2', 'Main', 1, 'Done', 'Neutral', 8, 10, 'lbs'),
-               ('p', 'recent', 'legs', 's1', 'Main', 0, 'Done', 'Neutral', 5, 50, 'lbs'),
+               ('p', 'recent', 'legs', 's1', 'Main', 0, 'Done', 'Hard', 5, 50, 'lbs'),
                ('p', 'recent', 'legs', 's2', 'Main', 1, 'Done', 'Neutral', 5, 50, 'lbs');`);
     try {
       const facts = readProgramInsightFacts(db, "p");
@@ -218,7 +235,7 @@ describe("program insights projection", () => {
       // Arms did the most overall, but mostly more than six weeks ago.
       expect(
         buildProgramInsightProjection(facts, recent.getTime()).muscleGroups,
-      ).toEqual(["Calves", "Back", "Legs", "Arms"]);
+      ).toEqual(["Calves", "Legs", "Back", "Arms"]);
     } finally {
       db.raw.close();
     }

@@ -17,25 +17,27 @@ import { plannedDropSetWeight } from "./set-execution";
  * A muscle group's week. Drop sets count like main sets in the totals and
  * `pending`; `drop` and `dropPending` are the drop sets' share of each.
  */
-type MuscleMetrics = ProgramInsightMetrics & {
-  muscleGroup: string;
+type WeeklyMetrics = ProgramInsightMetrics & {
   pending: ProgramInsightMetrics;
   drop: ProgramInsightMetrics;
   dropPending: ProgramInsightMetrics;
   partial: boolean;
 };
+type MuscleMetrics = WeeklyMetrics & { muscleGroup: string };
+type ExerciseMetrics = WeeklyMetrics & { muscles: string[] };
 /** How many of the latest weeks decide the order of the muscle groups. */
 const RANKING_WEEKS = 6;
 
 export interface ProgramInsightProjection {
   programName: string;
-  /** Most completed sets in recent weeks first; ties by reps, then volume. */
+  /** Most completed sets in recent weeks first; ties by reps, then hard sets. */
   muscleGroups: string[];
   weeks: {
     week: number;
     startMs: number;
     endMs: number;
     muscleGroups: MuscleMetrics[];
+    exerciseTotals: ExerciseMetrics[];
   }[];
   partial: boolean;
 }
@@ -107,21 +109,39 @@ export function buildProgramInsightProjection(
     );
   const names = new Map<string, string>();
   const weekly = new Map<number, Map<string, MuscleMetrics>>();
-  const metricsFor = (week: number, key: string, label: string) => {
+  // Keep one total per exercise as well: adding muscle totals would count
+  // compound exercises once for every selected muscle they train.
+  const exercises = new Map<number, Map<string, ExerciseMetrics>>();
+  const newTotals = (): WeeklyMetrics => ({
+    ...emptyMetrics(),
+    pending: emptyMetrics(),
+    drop: emptyMetrics(),
+    dropPending: emptyMetrics(),
+    partial: false,
+  });
+  const metricsFor = (
+    week: number,
+    exerciseId: string,
+    labels: { key: string; label: string }[],
+  ) => {
     const groups = weekly.get(week) ?? new Map<string, MuscleMetrics>();
     weekly.set(week, groups);
-    const name = names.get(key) ?? label;
-    names.set(key, name);
-    const metrics = groups.get(key) ?? {
-      ...emptyMetrics(),
-      muscleGroup: name,
-      pending: emptyMetrics(),
-      drop: emptyMetrics(),
-      dropPending: emptyMetrics(),
-      partial: false,
+    const targets = labels.map(({ key, label }) => {
+      const name = names.get(key) ?? label;
+      names.set(key, name);
+      const metrics = groups.get(key) ?? { ...newTotals(), muscleGroup: name };
+      groups.set(key, metrics);
+      return metrics;
+    });
+    const byExercise =
+      exercises.get(week) ?? new Map<string, ExerciseMetrics>();
+    exercises.set(week, byExercise);
+    const total = byExercise.get(exerciseId) ?? {
+      ...newTotals(),
+      muscles: targets.map((target) => target.muscleGroup),
     };
-    groups.set(key, metrics);
-    return metrics;
+    byExercise.set(exerciseId, total);
+    return [...targets, total];
   };
   const weightInLbs = (value: number | null, unit: "lbs" | "kg" | null) =>
     value === null || unit === null
@@ -168,8 +188,7 @@ export function buildProgramInsightProjection(
     // No weight means no added load (e.g. bodyweight): zero volume, not unknown.
     const incomplete = group.loadKind === null;
     partial ||= incomplete;
-    for (const { key, label } of labels) {
-      const metrics = metricsFor(week, key, label);
+    for (const metrics of metricsFor(week, group.exerciseId, labels)) {
       metrics.partial ||= incomplete;
       for (const target of group.kind === "Drop"
         ? [metrics, metrics.drop]
@@ -267,8 +286,7 @@ export function buildProgramInsightProjection(
     const incomplete = setPartial || missingWeight;
     partial ||= incomplete;
     const weightLbs = weightInLbs(weightValue, weightUnit);
-    for (const { key, label } of labels) {
-      const metrics = metricsFor(week, key, label);
+    for (const metrics of metricsFor(week, set.exerciseId, labels)) {
       metrics.partial ||= incomplete;
       const targets = [pending ? metrics.pending : metrics];
       if (set.kind === "Drop")
@@ -302,7 +320,7 @@ export function buildProgramInsightProjection(
       const total = recent.get(key) ?? emptyMetrics();
       total.sets += metrics.sets;
       total.reps += metrics.reps;
-      total.volumeLbs += metrics.volumeLbs;
+      total.hardSets += metrics.hardSets;
       recent.set(key, total);
     }
   const rank = (key: string) => recent.get(key) ?? emptyMetrics();
@@ -314,7 +332,7 @@ export function buildProgramInsightProjection(
         ([a, aName], [b, bName]) =>
           rank(b).sets - rank(a).sets ||
           rank(b).reps - rank(a).reps ||
-          rank(b).volumeLbs - rank(a).volumeLbs ||
+          rank(b).hardSets - rank(a).hardSets ||
           aName.localeCompare(bName),
       )
       .map(([, name]) => name),
@@ -322,6 +340,7 @@ export function buildProgramInsightProjection(
       week: index + 1,
       startMs: addDays(start, index * 7).getTime(),
       endMs: addDays(start, index * 7 + 6).getTime(),
+      exerciseTotals: [...(exercises.get(index + 1)?.values() ?? [])],
       muscleGroups: [...(weekly.get(index + 1)?.values() ?? [])].sort((a, b) =>
         a.muscleGroup.localeCompare(b.muscleGroup),
       ),

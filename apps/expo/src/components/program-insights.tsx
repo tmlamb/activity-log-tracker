@@ -30,8 +30,6 @@ const defaultMetricOption: MetricOption = {
 };
 
 const metricOptions: MetricOption[] = [
-  defaultMetricOption,
-  { key: "reps", label: "Reps", valueLabel: "reps", axisLabel: "REPS" },
   {
     key: "volumeLbs",
     label: "Volume",
@@ -50,6 +48,8 @@ const metricOptions: MetricOption[] = [
     valueLabel: "easy sets",
     axisLabel: "EASY SETS",
   },
+  defaultMetricOption,
+  { key: "reps", label: "Reps", valueLabel: "reps", axisLabel: "REPS" },
 ];
 
 const numberFormatter = new Intl.NumberFormat("en-US", {
@@ -63,8 +63,9 @@ const dropLines = (value: number): BarChartLine[] => [
   { text: formatBarChartValue(value), strong: true },
   { text: "Drop", tabularNumbers: false },
 ];
-/** Room for both of a drop set segment's lines. */
-const DROP_SEGMENT_HEIGHT = 30;
+const pendingLine: BarChartLine = { text: "Pending", tabularNumbers: false };
+const TWO_LINE_HEIGHT = 30;
+const THREE_LINE_HEIGHT = 44;
 
 function ChoicePills<T extends string>({
   accessibilityLabel,
@@ -74,12 +75,12 @@ function ChoicePills<T extends string>({
 }: {
   accessibilityLabel: string;
   options: { label: string; value: T }[];
-  value: T;
+  value: T | T[];
   onChange: (value: T) => void;
 }) {
   return (
     <View
-      accessibilityRole="radiogroup"
+      accessibilityRole={Array.isArray(value) ? undefined : "radiogroup"}
       accessibilityLabel={accessibilityLabel}
     >
       <ScrollView
@@ -88,7 +89,9 @@ function ChoicePills<T extends string>({
         contentContainerClassName="gap-2"
       >
         {options.map((option) => {
-          const selected = option.value === value;
+          const selected = Array.isArray(value)
+            ? value.includes(option.value)
+            : option.value === value;
 
           return (
             <PressableThemed
@@ -98,7 +101,7 @@ function ChoicePills<T extends string>({
                   ? "bg-primary min-h-12 justify-center rounded-full px-4 py-2"
                   : "bg-background min-h-12 justify-center rounded-full px-4 py-2"
               }
-              accessibilityRole="radio"
+              accessibilityRole={Array.isArray(value) ? "checkbox" : "radio"}
               accessibilityLabel={option.label}
               accessibilityState={{ checked: selected }}
               onPress={() => onChange(option.value)}
@@ -123,26 +126,44 @@ function ChoicePills<T extends string>({
 
 function TrendChart({ insights }: { insights: ProgramInsightsData }) {
   const [metric, setMetric] = useState<MetricKey>("sets");
-  const [selectedMuscleGroup, setSelectedMuscleGroup] = useState(
-    insights.muscleGroups[0] ?? "",
-  );
-  const muscleGroup = insights.muscleGroups.includes(selectedMuscleGroup)
-    ? selectedMuscleGroup
-    : (insights.muscleGroups[0] ?? "");
+  const muscles = insights.muscleGroups;
+  const [selection, setSelection] = useState(() => muscles.slice(0, 1));
+  const selected = new Set(muscles.filter((name) => selection.includes(name)));
+  if (!selected.size && muscles[0]) selected.add(muscles[0]);
+  const allSelected = selected.size === muscles.length;
+  const muscleGroup =
+    allSelected && muscles.length > 1
+      ? "All muscles"
+      : [...selected].join(", ");
+  // Muscle names are nonempty, so the bulk action cannot collide with a name.
+  const allValue = "";
+  function toggleMuscle(name: string) {
+    if (name === allValue) {
+      setSelection(allSelected ? muscles.slice(0, 1) : muscles);
+    } else if (!selected.has(name)) {
+      setSelection([...selected, name]);
+    } else if (selected.size > 1) {
+      setSelection([...selected].filter((item) => item !== name));
+    }
+  }
   const metricOption =
     metricOptions.find((option) => option.key === metric) ??
     defaultMetricOption;
   const chartPoints: BarChartPoint[] = insights.weeks.map((week, index) => {
-    const muscleMetrics = week.muscleGroups.find(
-      (candidate) => candidate.muscleGroup === muscleGroup,
-    );
-    const completedValue = muscleMetrics?.[metric] ?? 0;
-    const pendingValue = muscleMetrics?.pending[metric] ?? 0;
+    let completedValue = 0;
+    let pendingValue = 0;
+    let dropValue = 0;
+    let dropPendingValue = 0;
+    for (const exercise of week.exerciseTotals) {
+      if (!exercise.muscles.some((name) => selected.has(name))) continue;
+      completedValue += exercise[metric];
+      pendingValue += exercise.pending[metric];
+      dropValue += exercise.drop[metric];
+      dropPendingValue += exercise.dropPending[metric];
+    }
     const value = completedValue + pendingValue;
     const emphasized = index === insights.weeks.length - 1;
     // Drop sets count in the totals, and are shown muted on top of the bar.
-    const dropValue = muscleMetrics?.drop[metric] ?? 0;
-    const dropPendingValue = muscleMetrics?.dropPending[metric] ?? 0;
     const mainCompletedValue = Math.max(completedValue - dropValue, 0);
     const mainPendingValue = Math.max(pendingValue - dropPendingValue, 0);
     const dropSummary =
@@ -178,11 +199,13 @@ function TrendChart({ insights }: { insights: ProgramInsightsData }) {
                 ? {
                     pending: {
                       value: mainPendingValue,
+                      minimumHeight: TWO_LINE_HEIGHT,
                       lines: [
                         {
                           text: formatBarChartValue(mainPendingValue),
                           strong: true,
                         },
+                        pendingLine,
                       ],
                     },
                   }
@@ -192,14 +215,14 @@ function TrendChart({ insights }: { insights: ProgramInsightsData }) {
                   value: dropValue,
                   tone: "muted",
                   lines: dropLines(dropValue),
-                  minimumHeight: DROP_SEGMENT_HEIGHT,
+                  minimumHeight: TWO_LINE_HEIGHT,
                 },
                 {
                   value: dropPendingValue,
                   tone: "muted",
                   outline: "dotted",
-                  lines: dropLines(dropPendingValue),
-                  minimumHeight: DROP_SEGMENT_HEIGHT,
+                  lines: [...dropLines(dropPendingValue), pendingLine],
+                  minimumHeight: THREE_LINE_HEIGHT,
                 },
               ],
             }
@@ -243,16 +266,16 @@ function TrendChart({ insights }: { insights: ProgramInsightsData }) {
           maxFontSizeMultiplier={2}
           className="text-muted text-sm font-medium"
         >
-          MUSCLE GROUP
+          MUSCLE GROUPS
         </Text>
         <ChoicePills
-          accessibilityLabel="Trend muscle group"
-          options={insights.muscleGroups.map((name) => ({
-            label: name,
-            value: name,
-          }))}
-          value={muscleGroup}
-          onChange={setSelectedMuscleGroup}
+          accessibilityLabel="Trend muscle groups"
+          options={[
+            ...muscles.map((name) => ({ label: name, value: name })),
+            ...(muscles.length > 1 ? [{ label: "All", value: allValue }] : []),
+          ]}
+          value={allSelected ? [...selected, allValue] : [...selected]}
+          onChange={toggleMuscle}
         />
       </View>
 

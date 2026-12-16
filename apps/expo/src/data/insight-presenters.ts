@@ -19,6 +19,7 @@ export type ExerciseSetInsightsView = Omit<
   setType: SetKind;
   points: (ExerciseSetInsights["points"][number] & {
     alternativeName?: string;
+    pairWeightLbs?: number;
   })[];
 };
 
@@ -28,6 +29,7 @@ export type ExerciseSetInsightsView = Omit<
  */
 export type ProgramInsightsView = Omit<ProgramInsights, "weeks"> & {
   weeks: (Omit<ProgramInsights["weeks"][number], "muscleGroups"> & {
+    exerciseTotals: ProgramInsightProjection["weeks"][number]["exerciseTotals"];
     muscleGroups: (ProgramInsights["weeks"][number]["muscleGroups"][number] & {
       drop: ProgramInsightMetrics;
       dropPending: ProgramInsightMetrics;
@@ -41,14 +43,17 @@ export function presentProgramInsights(
 ): ProgramInsightsView {
   return {
     muscleGroups: projection.muscleGroups,
-    weeks: projection.weeks.map(({ week, startMs, endMs, muscleGroups }) => ({
-      week,
-      start: new Date(startMs),
-      end: new Date(endMs),
-      muscleGroups: muscleGroups.map(
-        ({ partial: _partial, ...group }) => group,
-      ),
-    })),
+    weeks: projection.weeks.map(
+      ({ week, startMs, endMs, muscleGroups, exerciseTotals }) => ({
+        week,
+        exerciseTotals,
+        start: new Date(startMs),
+        end: new Date(endMs),
+        muscleGroups: muscleGroups.map(
+          ({ partial: _partial, ...group }) => group,
+        ),
+      }),
+    ),
   };
 }
 

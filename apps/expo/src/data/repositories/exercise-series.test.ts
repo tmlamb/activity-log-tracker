@@ -32,7 +32,7 @@ function setup() {
              ('p','current','lineage','Current',1,'Ready',0,${current.getTime()}),
              ('other','current','lineage','Other',0,'Done',0,${current.getTime()});
     INSERT INTO exercises(id,name,normalized_name,position,load_kind,one_rep_max_value,one_rep_max_unit,deleted)
-      VALUES ('e','Exercise','exercise',0,'WEIGHT_PAIR',100,'kg',1);
+      VALUES ('e','Exercise','exercise',0,'SINGLE_WEIGHT',100,'kg',1);
     INSERT INTO activities(program_id,session_id,id,exercise_id,position,reps,load_type,load_value)
       VALUES ('p','old','first','e',0,8,'RPE',8), ('p','old','second','e',1,5,'RPE',8),
              ('p','current','first','e',0,8,'RPE',8), ('p','current','second','e',1,10,'PERCENT',0.75),
@@ -222,7 +222,7 @@ describe("exercise-series projection", () => {
       const exercise: Exercise = {
         exerciseId: "e",
         name: "Exercise",
-        loadKind: "WEIGHT_PAIR",
+        loadKind: "SINGLE_WEIGHT",
         oneRepMax: { value: 100, unit: "kg" },
         deleted: true,
       };
@@ -263,6 +263,38 @@ describe("exercise-series projection", () => {
         notStarted: true,
         reps: 10,
         weightLbs: 75 * 2.2046226218,
+      });
+    } finally {
+      db.raw.close();
+    }
+  });
+
+  it("counts both weights but only one body load for historical, entered and planned pairs", () => {
+    const { db, reader } = setup();
+    try {
+      db.raw.exec(`
+        UPDATE exercises SET load_kind = 'WEIGHT_PAIR', bodyweight_percent = 1 WHERE id = 'e';
+        UPDATE workout_sets SET body_load_value = 100, body_load_unit = 'lbs'
+        WHERE session_id = 'old' AND activity_id = 'second' AND id = 'm1';`);
+      const facts = readExerciseSeriesFacts(reader, reference);
+      if (!facts) throw new Error("Missing facts");
+      const { series } = buildExerciseSeriesProjection(
+        facts,
+        current.getTime(),
+      );
+      const kg = 2.2046226218;
+      expect(series[1]?.points[0]).toMatchObject({
+        pairWeightLbs: 20 * kg,
+        volumeLbs: 5 * (40 * kg + 100),
+      });
+      expect(series[1]?.points.at(-1)).toMatchObject({
+        pairWeightLbs: 60 * kg,
+        volumeLbs: 8 * (120 * kg + 100),
+      });
+      expect(series[2]?.points.at(-1)).toMatchObject({
+        notStarted: true,
+        pairWeightLbs: 75 * kg,
+        volumeLbs: 10 * (150 * kg + 100),
       });
     } finally {
       db.raw.close();

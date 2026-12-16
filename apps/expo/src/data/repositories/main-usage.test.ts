@@ -5,7 +5,7 @@ import { createTestDb } from "../database/test-db";
 import { getRecentMainUsage, MAIN_USAGE_SESSION_COUNT } from "./main-usage";
 
 describe("recent main usage", () => {
-  it("counts main activities in the source lineage's latest finished sessions", () => {
+  it("counts performed exercises once per recent finished session in the source lineage", () => {
     const sessions = Array.from(
       { length: MAIN_USAGE_SESSION_COUNT + 1 },
       (_, index) =>
@@ -24,10 +24,22 @@ describe("recent main usage", () => {
         VALUES ('p', 's0', 'a', 'press', 0), ('p', 's1', 'a', 'press', 0),
           ('p', 's2', 'a', 'bench', 0), ('p', 's3', 'a', 'bench', 0),
           ('p', 'other', 'a', 'bench', 0);
-      -- Alternatives are not main activities.
+      -- Both exercises were performed in s4, but only the alternative in s5.
       INSERT INTO activities (program_id, session_id, id, parent_activity_id, exercise_id, position)
         VALUES ('p', 's4', 'alt', NULL, 'press', 0),
-          ('p', 's4', 'x', 'alt', 'bench', 0);`);
+          ('p', 's4', 'x', 'alt', 'bench', 0),
+          ('p', 's5', 'a', NULL, 'bench', 0),
+          ('p', 's5', 'x', 'a', 'press', 0);
+      INSERT INTO workout_sets (program_id, session_id, activity_id, id, kind, position, status, feedback, actual_reps)
+        VALUES ('p', 's0', 'a', 'm', 'Main', 0, 'Done', 'Neutral', 5),
+          ('p', 'other', 'a', 'm', 'Main', 0, 'Done', 'Neutral', 5),
+          ('p', 's1', 'a', 'm', 'Main', 0, 'Done', 'Neutral', 0),
+          ('p', 's2', 'a', 'm', 'Main', 0, 'Done', 'Neutral', 5),
+          ('p', 's2', 'a', 'm2', 'Main', 1, 'Done', 'Neutral', 5),
+          ('p', 's3', 'a', 'm', 'Main', 0, 'Incomplete', 'Neutral', 5),
+          ('p', 's4', 'alt', 'm', 'Main', 0, 'Done', 'Neutral', 5),
+          ('p', 's4', 'x', 'm', 'Main', 0, 'Done', 'Neutral', 5),
+          ('p', 's5', 'x', 'm', 'Main', 0, 'Done', 'Neutral', 5);`);
     try {
       expect(getRecentMainUsage(db, "p", "s5")).toEqual(
         new Map([

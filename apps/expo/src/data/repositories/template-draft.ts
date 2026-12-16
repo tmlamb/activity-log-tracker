@@ -51,7 +51,7 @@ function pickMain<T extends { exerciseId: string | null }>(
 
 /**
  * Clone just the selected source session; never carry recorded state forward.
- * `usage` counts recent main use per exercise (see getRecentMainUsage).
+ * `usage` counts recent sessions per performed exercise (see getRecentMainUsage).
  */
 export function createTemplateDraft(
   source: SessionDetail,

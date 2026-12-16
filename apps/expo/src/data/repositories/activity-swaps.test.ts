@@ -134,7 +134,7 @@ function program(db: Db) {
 }
 
 describe("insights after swapping in an alternative", () => {
-  it("counts pending sets only for the selected exercise", () => {
+  it("shows the active plan in both charts but counts it only once", () => {
     const db = setup();
     try {
       plan(db, "s", [activity(row("a", "e"), [row("a1", "f")])]);
@@ -145,13 +145,14 @@ describe("insights after swapping in an alternative", () => {
         [["s", 10, 1000, "pending"]],
       ]);
       expect(points(db, ref("a", "a-m0"))).toEqual([
-        [["s", 0, 0, "none"]],
-        [["s", 0, 0, "none"]],
+        [["s", 10, 1000, "pending"]],
+        [["s", 10, 1000, "pending"]],
       ]);
-      // An alternative that was never selected isn't pending either, until it is.
       swap(db, "a1", "a");
       expect(program(db)).toEqual({ "Bench Muscle": [0, 2000] });
-      expect(points(db, ref("a1", "a1-m0"))[0]).toEqual([["s", 0, 0, "none"]]);
+      expect(points(db, ref("a1", "a1-m0"))[0]).toEqual([
+        ["s", 10, 1000, "pending"],
+      ]);
       expect(points(db, ref("a", "a-m0"))[0]).toEqual([
         ["s", 10, 1000, "pending"],
       ]);
@@ -177,8 +178,8 @@ describe("insights after swapping in an alternative", () => {
       });
       expect(points(db, ref("a", "a-m0"))).toEqual([
         [["s", 8, 800, "done"]],
-        // Running, but not completed.
-        [["s", 0, 0, "none"]],
+        // Show the new plan, not the unfinished three reps.
+        [["s", 10, 1000, "pending"]],
       ]);
       // A later session's history has the completed set too.
       plan(db, "s2", [activity(row("n", "e", [set("n-m0")]))]);
@@ -246,6 +247,28 @@ describe("sets performed as an alternative", () => {
     feedback: "Hard" as const,
   });
 
+  it("uses the performed exercise's load kind when comparing pairs with a barbell", () => {
+    const db = setup();
+    try {
+      db.raw.exec(
+        "UPDATE exercises SET load_kind = 'WEIGHT_PAIR' WHERE id = 'f'",
+      );
+      plan(db, "old", [
+        activity(row("f0", "f", [done("f0-m0", 8)]), [row("e0", "e")]),
+      ]);
+      db.raw.exec(
+        "UPDATE workout_sets SET weight_value = 50 WHERE activity_id = 'f0'",
+      );
+      plan(db, "s", [activity(row("a", "e", [done("a-m0", 8)]))]);
+      expect(shown(db, ref("a", "a-m0"))[0]).toEqual([
+        ["old", 800, "Neutral", "Dumbbell"],
+        ["s", 800, "Neutral", undefined],
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
   it("stand in for the sets of an exercise that was swapped out", () => {
     const db = setup();
     try {
@@ -297,7 +320,35 @@ describe("sets performed as an alternative", () => {
     }
   });
 
-  it("stand in for the current session's, but never for its pending sets", () => {
+  it("uses the active exercise's reps and one-rep max for pending volume", () => {
+    const db = setup();
+    try {
+      db.raw.exec(
+        "UPDATE exercises SET one_rep_max_value = 200, one_rep_max_unit = 'lbs' WHERE id = 'f'",
+      );
+      plan(db, "s", [
+        activity(
+          {
+            ...row("a1", "f", [
+              set("a1-m0", { weightValue: null, weightUnit: null }),
+            ]),
+            reps: 6,
+            loadType: "PERCENT",
+            loadValue: 0.75,
+          },
+          [row("a", "e")],
+        ),
+      ]);
+      expect(shown(db, ref("a", "a-m0"))).toEqual([
+        [["s", 900, "Neutral", "Dumbbell"]],
+        [["s", 0, null, undefined]],
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
+  it("shows completed and planned substitutes until the original exercise is active again", () => {
     const db = setup();
     try {
       plan(db, "s", [
@@ -307,7 +358,7 @@ describe("sets performed as an alternative", () => {
       ]);
       expect(shown(db, ref("a", "a-m0"))).toEqual([
         [["s", 600, "Neutral", "Dumbbell"]],
-        [["s", 0, null, undefined]],
+        [["s", 1000, "Neutral", "Dumbbell"]],
       ]);
       swap(db, "a1", "a");
       expect(shown(db, ref("a", "a-m0"))).toEqual([

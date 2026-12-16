@@ -5,6 +5,7 @@ export interface BarChartLine {
   text: string;
   strong?: boolean;
   tabularNumbers?: boolean;
+  tightAbove?: boolean;
 }
 
 /** A part of a bar stacked above its main value (see BarChartDisplay). */
@@ -27,10 +28,7 @@ export type BarChartDisplay =
       minimumHeight?: number;
       outline?: BarChartOutline;
       /** A dotted part of the value still to come, above the rest. */
-      pending?: {
-        value: number;
-        lines: BarChartLine[];
-      };
+      pending?: Pick<BarChartSegment, "value" | "lines" | "minimumHeight">;
       /**
        * Further parts of the value, stacked bottom to top above the others,
        * each with its own look.
@@ -77,10 +75,10 @@ export function barSegments(
     ...(display.pending && pendingValue > 0
       ? [
           {
+            ...display.pending,
             value: pendingValue,
             tone,
             outline: "dotted" as const,
-            lines: display.pending.lines,
           },
         ]
       : []),
