@@ -87,6 +87,8 @@ describe("program insights", () => {
           .props as { onPress: () => void };
         onPress();
       });
+    expect(env.points[0]?.value).toBe(2400);
+    press("Sets");
     expect(env.points[0]?.value).toBe(3);
     press("Triceps");
     expect(env.points[0]?.value).toBe(5);
@@ -135,28 +137,28 @@ describe("program insights", () => {
       );
     });
     const [point] = env.points;
-    expect(point?.value).toBe(8);
+    expect(point?.value).toBe(6400);
     expect(point?.display).toMatchObject({
       type: "bar",
       tone: "primary",
-      lines: [{ text: "3" }],
-      pending: { value: 2, lines: [{ text: "2" }, { text: "Pending" }] },
+      lines: [{ text: "2400" }],
+      pending: { value: 1600, lines: [{ text: "1600" }, { text: "Pending" }] },
       segments: [
         {
-          value: 2,
+          value: 1600,
           tone: "muted",
-          lines: [{ text: "2" }, { text: "Drop" }],
+          lines: [{ text: "1600" }, { text: "Drop" }],
         },
         {
-          value: 1,
+          value: 800,
           tone: "muted",
           outline: "dotted",
-          lines: [{ text: "1" }, { text: "Drop" }, { text: "Pending" }],
+          lines: [{ text: "800" }, { text: "Drop" }, { text: "Pending" }],
         },
       ],
     });
     expect(point?.accessibilityLabel).toContain(
-      "including drop sets: 2 completed and 1 pending sets",
+      "including drop sets: 1,600 completed and 800 pending pounds moved",
     );
   });
 });

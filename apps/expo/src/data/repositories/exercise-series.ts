@@ -80,6 +80,15 @@ function countedSql(activity: string) {
       AND done.status = 'Done'))`;
 }
 
+/** Occurrence of exercise `a` within its session, in its parent's slot. */
+const occurrenceSql = `(SELECT COUNT(*) FROM activities previous
+  LEFT JOIN activities previous_parent ON previous_parent.program_id = previous.program_id
+    AND previous_parent.session_id = previous.session_id AND previous_parent.id = previous.parent_activity_id
+  WHERE previous.program_id = a.program_id
+    AND previous.session_id = a.session_id AND previous.exercise_id = a.exercise_id
+    AND ${countedSql("previous")}
+    AND COALESCE(previous_parent.position, previous.position) < COALESCE(parent.position, a.position))`;
+
 /**
  * Read a single exercise occurrence per lineage session in one read snapshot.
  * The reference may be an alternative: its history is the sessions where its
@@ -107,13 +116,7 @@ export function readExerciseSeriesFacts(
     `SELECT s.name AS sessionName, e.name AS exerciseName, e.id AS exerciseId,
        s.lineage_id AS lineageId, e.one_rep_max_value AS maxValue, e.one_rep_max_unit AS maxUnit,
        e.bodyweight_percent IS NOT NULL AS bodyweight, e.assisted,
-       (SELECT COUNT(*) FROM activities previous
-         LEFT JOIN activities previous_parent ON previous_parent.program_id = previous.program_id
-           AND previous_parent.session_id = previous.session_id AND previous_parent.id = previous.parent_activity_id
-         WHERE previous.program_id = a.program_id
-           AND previous.session_id = a.session_id AND previous.exercise_id = a.exercise_id
-           AND ${countedSql("previous")}
-           AND COALESCE(previous_parent.position, previous.position) < COALESCE(parent.position, a.position)) AS occurrence,
+       ${occurrenceSql} AS occurrence,
        a.parent_activity_id IS NOT NULL AS alternative,
        (COALESCE(parent.superset_activity_id, a.superset_activity_id) IS NOT NULL
          OR EXISTS(SELECT 1 FROM activities member WHERE member.program_id = a.program_id
@@ -144,37 +147,54 @@ export function readExerciseSeriesFacts(
     programId,
     selection.lineageId,
   );
-  // Other sessions match the exercise's occurrence; the current session is
-  // always the referenced activity, main or alternative.
+  // Older sessions may predate the selected exercise. Match its own occurrence
+  // first, then the current main and siblings in order. Choose just one group
+  // per session, never an unrelated exercise at the same list position.
   const rows = reader.getAllSync<
     Omit<SeriesAlternativeSetFact, "assisted"> & {
       alternative: number;
       assisted: number;
     }
   >(
-    `WITH occurrences AS (
-       SELECT a.program_id, a.session_id, a.id, COALESCE(a.parent_activity_id, a.id) AS main_id,
-         ROW_NUMBER() OVER (PARTITION BY a.session_id
+    `WITH reference AS (
+       SELECT program_id, session_id, id, COALESCE(parent_activity_id, id) AS main_id
+       FROM activities WHERE program_id = ? AND session_id = ? AND id = ?
+     ), candidates AS (
+       SELECT a.exercise_id, ${occurrenceSql} AS occurrence,
+         a.id = ref.id AS selected, a.id = ref.main_id AS active, a.position
+       FROM reference ref JOIN activities a ON a.program_id = ref.program_id AND a.session_id = ref.session_id
+         AND COALESCE(a.parent_activity_id, a.id) = ref.main_id
+       LEFT JOIN activities parent ON parent.program_id = a.program_id
+         AND parent.session_id = a.session_id AND parent.id = a.parent_activity_id
+       WHERE a.exercise_id IS NOT NULL
+     ), occurrences AS (
+       SELECT a.program_id, a.session_id, a.id, a.exercise_id, COALESCE(a.parent_activity_id, a.id) AS main_id,
+         ROW_NUMBER() OVER (PARTITION BY a.session_id, a.exercise_id
            ORDER BY ${countedSql("a")} DESC, COALESCE(parent.position, a.position), a.parent_activity_id IS NOT NULL, a.position) - 1 AS occurrence
        FROM sessions s JOIN activities a ON a.program_id = s.program_id AND a.session_id = s.id
        LEFT JOIN activities parent ON parent.program_id = a.program_id
          AND parent.session_id = a.session_id AND parent.id = a.parent_activity_id
-       WHERE s.program_id = ? AND s.lineage_id = ? AND a.exercise_id = ?
-         AND s.id <> ?
+       WHERE s.program_id = ? AND s.lineage_id = ? AND s.id <> ?
+         AND a.exercise_id IN (SELECT exercise_id FROM candidates)
+     ), matches AS (
+       SELECT o.program_id, o.session_id, CASE WHEN c.selected THEN o.id END AS id, o.main_id,
+         ROW_NUMBER() OVER (PARTITION BY o.session_id ORDER BY c.selected DESC, c.active DESC, c.position) AS priority
+       FROM occurrences o JOIN candidates c ON c.exercise_id = o.exercise_id AND c.occurrence = o.occurrence
+     ), chosen AS (
+       SELECT program_id, session_id, id, main_id FROM matches WHERE priority = 1
        UNION ALL
-       SELECT program_id, session_id, id, COALESCE(parent_activity_id, id), ? AS occurrence
-       FROM activities WHERE program_id = ? AND session_id = ? AND id = ?
+       SELECT program_id, session_id, id, main_id FROM reference
      )
-     SELECT s.id AS sessionId, r.id AS activityId, r.reps AS plannedReps, r.id <> a.id AS alternative,
+     SELECT s.id AS sessionId, r.id AS activityId, r.reps AS plannedReps, r.id IS NOT a.id AS alternative,
        e.name AS alternativeName, w.position, e.assisted, e.load_kind AS loadKind,
        e.one_rep_max_value AS maxValue, e.one_rep_max_unit AS maxUnit,
        r.load_type AS loadType, r.load_value AS loadValue, r.drop_percent AS dropPercent, w.id, w.kind, w.status, w.feedback,
        w.actual_reps AS actualReps, w.weight_value AS weightValue, w.weight_unit AS weightUnit,
        w.body_load_value AS bodyLoadValue, w.body_load_unit AS bodyLoadUnit,
        w.start_ms AS startMs, w.end_ms AS endMs
-     FROM sessions s JOIN occurrences a ON a.program_id = s.program_id AND a.session_id = s.id AND a.occurrence = ?
+     FROM sessions s JOIN chosen a ON a.program_id = s.program_id AND a.session_id = s.id
      JOIN activities r ON r.program_id = a.program_id AND r.session_id = a.session_id
-       AND (r.id = a.id OR ((r.id = a.main_id OR r.parent_activity_id = a.main_id) AND r.exercise_id IS NOT ?))
+       AND (r.id = a.main_id OR r.parent_activity_id = a.main_id)
      JOIN workout_sets w ON w.program_id = r.program_id AND w.session_id = r.session_id AND w.activity_id = r.id
        AND (r.id = a.id OR (w.status = 'Done' AND w.actual_reps > 0)
          OR (s.id = ? AND s.status IN ('Planned', 'Ready') AND r.id = a.main_id))
@@ -182,15 +202,11 @@ export function readExerciseSeriesFacts(
      WHERE s.program_id = ? AND s.lineage_id = ?
      ORDER BY s.position, r.parent_activity_id IS NOT NULL, r.position, w.kind, w.position`,
     programId,
-    selection.lineageId,
-    selection.exerciseId,
-    sessionId,
-    selection.occurrence,
-    programId,
     sessionId,
     activityId,
-    selection.occurrence,
-    selection.exerciseId,
+    programId,
+    selection.lineageId,
+    sessionId,
     sessionId,
     programId,
     selection.lineageId,

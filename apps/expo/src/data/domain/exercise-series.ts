@@ -169,7 +169,7 @@ export function buildExerciseSeriesProjection(
           own?.status === "Ready" ||
           (own?.actualReps ?? 0) > 0);
       const standIn =
-        own?.status === "Done" || ownPending
+        (own?.status === "Done" && (own.actualReps ?? 0) > 0) || ownPending
           ? undefined
           : standIns.get(standInKey(session.id, setType, index));
       const set = standIn ?? own;

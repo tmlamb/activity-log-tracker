@@ -23,19 +23,14 @@ interface MetricOption {
 }
 
 const defaultMetricOption: MetricOption = {
-  key: "sets",
-  label: "Sets",
-  valueLabel: "sets",
-  axisLabel: "SETS",
+  key: "volumeLbs",
+  label: "Volume",
+  valueLabel: "pounds moved",
+  axisLabel: "VOLUME (LBS)",
 };
 
 const metricOptions: MetricOption[] = [
-  {
-    key: "volumeLbs",
-    label: "Volume",
-    valueLabel: "pounds moved",
-    axisLabel: "VOLUME (LBS)",
-  },
+  defaultMetricOption,
   {
     key: "hardSets",
     label: "Hard",
@@ -48,7 +43,7 @@ const metricOptions: MetricOption[] = [
     valueLabel: "easy sets",
     axisLabel: "EASY SETS",
   },
-  defaultMetricOption,
+  { key: "sets", label: "Sets", valueLabel: "sets", axisLabel: "SETS" },
   { key: "reps", label: "Reps", valueLabel: "reps", axisLabel: "REPS" },
 ];
 
@@ -125,7 +120,7 @@ function ChoicePills<T extends string>({
 }
 
 function TrendChart({ insights }: { insights: ProgramInsightsData }) {
-  const [metric, setMetric] = useState<MetricKey>("sets");
+  const [metric, setMetric] = useState<MetricKey>(defaultMetricOption.key);
   const muscles = insights.muscleGroups;
   const [selection, setSelection] = useState(() => muscles.slice(0, 1));
   const selected = new Set(muscles.filter((name) => selection.includes(name)));

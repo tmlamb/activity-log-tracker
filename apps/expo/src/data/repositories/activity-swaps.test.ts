@@ -247,6 +247,65 @@ describe("sets performed as an alternative", () => {
     feedback: "Hard" as const,
   });
 
+  it("fills history from before the alternative was added, matching repeated exercises by occurrence", () => {
+    const db = setup();
+    try {
+      plan(db, "old", [
+        activity(row("first", "e", [done("first-m0", 3)])),
+        activity(row("second", "e", [hard("second-m0", 7)])),
+      ]);
+      plan(db, "s", [
+        activity(row("x", "e")),
+        activity(row("a", "e"), [row("alt", "f")]),
+      ]);
+      expect(shown(db, ref("alt", "alt-m0"))[0]).toEqual([
+        ["old", 700, "Hard", "Bench"],
+        ["s", 1000, "Neutral", "Bench"],
+      ]);
+      swap(db, "a", "alt");
+      expect(shown(db, ref("alt", "alt-m0"))[0]).toEqual([
+        ["old", 700, "Hard", "Bench"],
+        ["s", 1000, "Neutral", undefined],
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
+  it("shows the active row's work even when both options use the same exercise", () => {
+    const db = setup();
+    try {
+      plan(db, "s", [
+        activity(row("a", "e", [done("a-m0", 6), set("a-m1")]), [
+          row("alt", "e"),
+        ]),
+      ]);
+      expect(points(db, ref("alt", "alt-m0"))).toEqual([
+        [["s", 6, 600, "done"]],
+        [["s", 10, 1000, "pending"]],
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
+  it("does not let a zero-rep set hide completed or pending alternatives", () => {
+    const db = setup();
+    try {
+      plan(db, "s", [
+        activity(row("a", "e", [done("a-m0", 6), set("a-m1")]), [
+          row("alt", "f", [done("alt-m0", 0), done("alt-m1", 0)]),
+        ]),
+      ]);
+      expect(points(db, ref("alt", "alt-m0"))).toEqual([
+        [["s", 6, 600, "done"]],
+        [["s", 10, 1000, "pending"]],
+      ]);
+    } finally {
+      db.raw.close();
+    }
+  });
+
   it("uses the performed exercise's load kind when comparing pairs with a barbell", () => {
     const db = setup();
     try {
