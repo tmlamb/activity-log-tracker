@@ -214,7 +214,7 @@ export default function ActivityRow({
             }
             keyboardType="number-pad"
             numeric
-            maxLength={1}
+            maxLength={2}
             placeholder="0"
             selectTextOnFocus
             stack={{ index: 0, size: 6 }}
@@ -248,7 +248,7 @@ export default function ActivityRow({
             }
             keyboardType="number-pad"
             numeric
-            maxLength={1}
+            maxLength={2}
             placeholder="0"
             selectTextOnFocus
             stack={{ index: 2, size: 6 }}
