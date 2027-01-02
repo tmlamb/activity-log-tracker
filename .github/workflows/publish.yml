@@ -1,0 +1,52 @@
+name: Publish iOS app
+on:
+  workflow_call:
+    inputs:
+      operation:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish iOS app
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && github.event.action == 'published' && github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Derive the destination from the event, never a caller-provided string.
+    environment: ${{ github.event_name == 'release' && 'production' || 'preview' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Install EAS CLI
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix "$RUNNER_TEMP/eas" --ignore-scripts --no-audit --no-fund eas-cli@28.5.0
+      - name: Publish iOS build or update
+        working-directory: apps/expo
+        env:
+          APP_ENV: ${{ github.event_name == 'release' && 'production' || 'preview' }}
+          OPERATION: ${{ inputs.operation }}
+          EXPO_TOKEN: ${{ secrets.DEPLOY_EXPO_TOKEN }}
+        run: |
+          : "${EXPO_TOKEN:?Configure DEPLOY_EXPO_TOKEN on the deployment environment}"
+          eas="$RUNNER_TEMP/eas/node_modules/.bin/eas"
+          case "$OPERATION" in
+            build) "$eas" build --non-interactive --platform ios --profile "$APP_ENV" ;;
+            update)
+              message="$GITHUB_SHA"
+              if [[ "$APP_ENV" == production ]]; then message="$GITHUB_REF_NAME"; fi
+              "$eas" update --non-interactive --platform ios --environment "$APP_ENV" --branch "$APP_ENV" --message "$message"
+              ;;
+            *) exit 1 ;;
+          esac
