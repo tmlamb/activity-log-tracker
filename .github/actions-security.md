@@ -1,30 +1,16 @@
-# Actions rollout for Activity Log Tracker
+# GitHub Actions security
 
-PR code, including same-repository agent branches, runs only `Test`, `Lint` and `Format` with a read-only token. Do not add inherited secrets, deployment environments, or `pull_request_target` to these checks. The deployment plan runs without credentials. Only the final EAS command receives an Expo token. Only the isolated marker-tag jobs request repository write access.
+Treat all PRs, including same-repository agent branches, as untrusted. Keep `Test`, `Lint` and `Format` read-only and free of secrets and deployment environments. Do not use `pull_request_target` to run PR code. Only the jobs that advance the `preview` and `production` marker tags need `contents: write`; they must not check out or run project code.
 
-## Configure before merging
+## Deployment access
 
-1. In **Settings → Actions → General**, choose read-only workflow permissions and disable **Allow GitHub Actions to create and approve pull requests**. Keep the existing main ruleset and required check names. Block force pushes to `agent/**`. Do not grant the delegation App workflow-write or branch-protection bypass permissions.
-2. In **Settings → Environments**, create `preview` and reuse `production`. Configure **Selected branches and tags** before merging. Preserve the existing Sentry secrets in `production`. The new policy applies to all jobs using that environment, including jobs that use Sentry. Check for other consumers before replacing the existing `main`, `preview` and `production` branch rules with the tag rule below.
+- **Preview:** Automatic from `main` only. Use a Developer robot that cannot publish updates to the protected production EAS channel.
+- **Production:** Only version tags matching `*.*.*` can request deployment. Verify the tag and commit before approving. Only repository admins can create these tags, and no one can move or delete them.
 
-   | Environment  | Allowed source     | Review                                                                               |
-   | ------------ | ------------------ | ------------------------------------------------------------------------------------ |
-   | `preview`    | Branch `main` only | Automatic if preview credentials cannot publish production; otherwise require review |
-   | `production` | Tags `*.*.*` only  | Require a trusted reviewer; disable administrator bypass                             |
+Store `DEPLOY_EXPO_TOKEN` separately in each GitHub environment, never at repository or organization scope. Only the final EAS step receives it. GitHub approval controls when the workflow can use a token; Expo roles and channel protection control where it can publish updates.
 
-   Use a tag ruleset to restrict creation of version tags to trusted release maintainers and prohibit moving or deleting them. The pattern is not a version validator. Review the tag and commit before approval. Only enable prevention of self-review if a second reviewer is available.
+## Releases
 
-3. Set `DEPLOY_EXPO_TOKEN` **only at environment scope**. Use separate least-privileged Expo credentials where possible. Separate GitHub environments do not themselves limit what an Expo account can publish. GitHub cannot reveal the old secret value. Use a password manager or issue new tokens, then enter them locally at the prompts:
+Publish a release from a tag matching `apps/expo/package.json` exactly (for example, `2.4.5`, not `v2.4.5`). The commit must be reachable from `main`. **Check the commit before creating the tag: version tags are immutable.**
 
-   ```sh
-   gh secret set DEPLOY_EXPO_TOKEN --env preview
-   gh secret set DEPLOY_EXPO_TOKEN --env production
-   ```
-
-   Do not create an organization or repository secret of this name. Missing environment credentials deliberately stop publication instead of falling back to the old `EXPO_TOKEN`.
-
-## Verify before enabling automated pushes
-
-- Merge via the protected main branch. Preview requires a version increase and a change affecting `@activity-log/expo`. The first deployment builds; patch versions use iOS OTA updates, minor/major versions build iOS, and repeated or older versions are skipped.
-- Release by publishing an existing version tag matching `apps/expo/package.json`, e.g. `2.4.5`, not `v2.4.5`. The tagged commit must be reachable from `main`. The release workflow does not create additional version tags. Only a successful publication advances the corresponding `preview` or `production` marker.
-- Check the first preview deployment and production approval gate. Remove the legacy repository `EXPO_TOKEN` after checking other consumers, and revoke the superseded credential. Older workflow revisions may still reference it. Verify the App installation targets this repository before enabling delegation.
+The first deployment and major or minor version increases trigger an iOS build. Patch increases trigger an OTA update. Unchanged or older versions are skipped. After the first preview, the changes must also affect `@activity-log/expo`. Only a successful deployment advances its marker tag.
