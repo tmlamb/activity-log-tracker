@@ -3,271 +3,60 @@ on:
   release:
     types: [published]
 
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
 
 jobs:
-  test:
-    name: Test
+  plan:
+    name: Verify release source and version
     runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24.22.0
-          cache: "pnpm"
-
-      - name: Install Dependencies
-        run: pnpm install
-
-      - name: Run Unit Tests
-        run: pnpm test
-
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24.22.0
-          cache: "pnpm"
-
-      - name: Install Dependencies
-        run: pnpm install
-
-      - name: Run Lint Checker
-        run: pnpm lint
-
-      - name: Run Type Checker
-        run: pnpm typecheck
-
-  format:
-    name: Format
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24.22.0
-          cache: "pnpm"
-
-      - name: Install Dependencies
-        run: pnpm install
-
-      - name: Run Format Checker
-        run: pnpm format
-
-  update-production:
-    name: Update Production Mobile App
-    needs: [test, format, lint]
-    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      app-version: ${{ steps.app-version.outputs.value }}
-      skip-update: ${{ steps.version-tag.outputs.skip-update }}
-      version-change: ${{ steps.version-change.outputs.result }}
+      operation: ${{ steps.plan.outputs.operation }}
     steps:
-      - name: Check out code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v6
+          persist-credentials: false
+      - name: Require a version tag on a reviewed main commit
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/tags/[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse "$GITHUB_REF^{commit}")" == "$GITHUB_SHA" ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.22.0
-          cache: "pnpm"
+          package-manager-cache: false
+      - id: plan
+        run: node .github/scripts/deployment.mjs
 
-      - name: Read app version
-        id: app-version
-        run: |
-          app_version=$(node -p "require('./apps/expo/package.json').version")
+  checks:
+    needs: plan
+    uses: ./.github/workflows/pull_request.yml
 
-          if [[ ! "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "apps/expo/package.json version must be plain semver, for example 2.0.1. Received: $app_version"
-            exit 1
-          fi
-
-          echo "value=$app_version" >> "$GITHUB_OUTPUT"
-          echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
-
-      - name: Check app version tag
-        id: version-tag
-        run: |
-          existing_commit=$(git rev-list -n 1 "$APP_VERSION" 2>/dev/null || true)
-          current_commit=$(git rev-parse HEAD)
-
-          if [ -n "$existing_commit" ] && [ "$existing_commit" != "$current_commit" ]; then
-            echo "Tag $APP_VERSION already exists on $existing_commit, skipping production EAS update for $current_commit"
-            echo "skip-update=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "skip-update=false" >> "$GITHUB_OUTPUT"
-
-      - name: Classify app version change
-        id: version-change
-        run: |
-          if git rev-parse --verify --quiet refs/tags/production > /dev/null; then
-            production_version=$(git show production:apps/expo/package.json | node -e "let data = ''; process.stdin.on('data', (chunk) => data += chunk); process.stdin.on('end', () => process.stdout.write(JSON.parse(data).version ?? ''));")
-
-            if [ "$production_version" = "$APP_VERSION" ]; then
-              echo "App version $APP_VERSION already published to production, skipping production deployment"
-              echo "result=none" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            version_change=$(PREVIOUS_VERSION="$production_version" CURRENT_VERSION="$APP_VERSION" node -e "const previous = process.env.PREVIOUS_VERSION.split('.').map(Number); const current = process.env.CURRENT_VERSION.split('.').map(Number); if (current[0] > previous[0]) process.stdout.write('major'); else if (current[0] === previous[0] && current[1] > previous[1]) process.stdout.write('minor'); else if (current[0] === previous[0] && current[1] === previous[1] && current[2] > previous[2]) process.stdout.write('patch'); else process.stdout.write('none');")
-
-            echo "App version changed from $production_version to $APP_VERSION: $version_change"
-            echo "result=$version_change" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "No production tag found, running native production build"
-          echo "result=minor" >> "$GITHUB_OUTPUT"
-
-      - name: Check for EXPO_TOKEN
-        if: steps.version-tag.outputs.skip-update != 'true' && steps.version-change.outputs.result == 'patch'
-        run: |
-          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
-            echo "You must provide an EXPO_TOKEN secret linked to this project's Expo account in this repo's secrets. Learn more: https://docs.expo.dev/eas-update/github-actions"
-            exit 1
-          fi
-
-      - name: Setup Expo
-        if: steps.version-tag.outputs.skip-update != 'true' && steps.version-change.outputs.result == 'patch'
-        uses: expo/expo-github-action@v8
-        with:
-          expo-version: latest
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Install Dependencies
-        if: steps.version-tag.outputs.skip-update != 'true' && steps.version-change.outputs.result == 'patch'
-        run: pnpm install
-
-      - name: Publish Production App Update
-        if: steps.version-tag.outputs.skip-update != 'true' && steps.version-change.outputs.result == 'patch'
-        run: cd apps/expo && APP_ENV=production eas update --platform ios --environment production --branch production --message "$APP_VERSION"
-
-  build-production:
-    name: Build Production Mobile App
-    needs: update-production
-    if: |
-      always() &&
-      needs.update-production.result == 'success' &&
-      needs.update-production.outputs.skip-update != 'true' &&
-      (needs.update-production.outputs.version-change == 'minor' || needs.update-production.outputs.version-change == 'major')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check for EXPO_TOKEN
-        run: |
-          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
-            echo "You must provide an EXPO_TOKEN secret linked to this project's Expo account in this repo's secrets. Learn more: https://docs.expo.dev/eas-update/github-actions"
-            exit 1
-          fi
-
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.14.0
-          run_install: false
-
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24.22.0
-          cache: "pnpm"
-
-      - name: Setup Expo
-        uses: expo/expo-github-action@v8
-        with:
-          expo-version: latest
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Install Dependencies
-        run: pnpm install
-
-      - name: Build Production App
-        run: cd apps/expo && APP_ENV=production eas build --platform ios --profile production
+  publish:
+    needs: [checks, plan]
+    if: needs.plan.outputs.operation != 'none'
+    uses: ./.github/workflows/publish.yml
+    with:
+      operation: ${{ needs.plan.outputs.operation }}
 
   tag-git:
     name: Production Tag Git
-    needs: [update-production, build-production]
-    if: |
-      always() &&
-      needs.update-production.result == 'success' &&
-      needs.update-production.outputs.skip-update != 'true' &&
-      needs.update-production.outputs.version-change != 'none' &&
-      (needs.update-production.outputs.version-change == 'patch' || needs.build-production.result == 'success')
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    env:
-      APP_VERSION: ${{ needs.update-production.outputs.app-version }}
+      contents: write # Only the moving production marker; the release tag already exists.
     steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Push production tag
-        uses: EndBug/latest-tag@latest
-        with:
-          ref: production
+      - name: Update production tag or create it on first deployment
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push app version tag
+          GH_TOKEN: ${{ github.token }}
         run: |
-          existing_commit=$(git rev-list -n 1 "$APP_VERSION" 2>/dev/null || true)
-          current_commit=$(git rev-parse HEAD)
-
-          if [ -n "$existing_commit" ] && [ "$existing_commit" != "$current_commit" ]; then
-            echo "Tag $APP_VERSION already exists on $existing_commit, not $current_commit"
-            exit 1
-          fi
-
-          if [ -z "$existing_commit" ]; then
-            git tag "$APP_VERSION"
-            git push origin "$APP_VERSION"
-          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/production" -f sha="$GITHUB_SHA" -F force=true ||
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/production -f sha="$GITHUB_SHA"
