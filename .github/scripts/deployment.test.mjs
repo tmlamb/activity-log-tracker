@@ -29,6 +29,20 @@ test("reject malformed versions and unexpected events or refs", () => {
   }
 });
 
+test("matching preview version skips publication without running Turbo", () => {
+  const version = "2.4.5";
+  const run = (command, ...args) => {
+    assert.equal(command, "git");
+    if (args[0] === "tag") {
+      assert.deepEqual(args, ["tag", "--list", "preview"]);
+      return "preview";
+    }
+    assert.deepEqual(args, ["show", "refs/tags/preview:apps/expo/package.json"]);
+    return JSON.stringify({ version });
+  };
+  assert.equal(plan("push", "refs/heads/main", version, run), "none");
+});
+
 test("preview requires Expo changes; production does not depend on preview", () => {
   const runner = (packages) => (command, arg, ref) => {
     if (command === "pnpm") return JSON.stringify({ packages });
